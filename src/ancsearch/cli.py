@@ -73,6 +73,8 @@ def init(path: Path = typer.Argument(..., help="Where to create the private work
 def import_gedcom(file: Path, home: str = typer.Option(..., help="Home person: GEDCOM xref or name."),
                   address: str = typer.Option("0", help="Address for the home person."),
                   merge_only: bool = typer.Option(False, help="Only enrich existing profiles; report the rest."),
+                  new_roots: bool = typer.Option(True, help="Put people not connected to the home person "
+                                                 "into new roots. Use --no-new-roots for an older export of the same tree."),
                   dry_run: bool = False, ws: Optional[Path] = WS, as_json: bool = JSON):
     """Import a GEDCOM file, placing everyone relative to the home person."""
     from .importers.gedcom import GedcomImport, load_text
@@ -92,7 +94,7 @@ def import_gedcom(file: Path, home: str = typer.Option(..., help="Home person: G
     people = gi.people()
     res = place(people, hits[0], address, store,
                 {"importer": "gedcom", "file": local.name, "sha256": sha256(local)}, dry_run=dry_run,
-                merge_only=merge_only)
+                merge_only=merge_only, new_roots=new_roots)
     _out({"people": len(people), "created": len(res.created), "merged": len(set(res.merged)),
           "roots": res.roots, "conflicts": res.conflicts}, as_json)
 

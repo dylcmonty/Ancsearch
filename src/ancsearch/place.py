@@ -205,8 +205,13 @@ def merge_into(data: dict, x: Person, provenance: dict) -> list[str]:
 
 
 def place(people: dict[str, Person], start_id: str, start_addr: str, store: Store,
-          provenance: dict, *, dry_run: bool = False, merge_only: bool = False) -> PlaceResult:
+          provenance: dict, *, dry_run: bool = False, merge_only: bool = False,
+          new_roots: bool = True) -> PlaceResult:
     """Place ``people`` relative to ``start_id`` at ``start_addr``.
+
+    new_roots: put people not connected to the start person into new roots
+    (1, 2, ...).  Turn off when re-importing an older export of the same tree:
+    connected newcomers are still added, disconnected leftovers are reported.
 
     merge_only: only enrich profiles that already exist; people who cannot be
     matched are reported (not created) and the walk does not continue past them.
@@ -388,7 +393,10 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
     walk(start_id, start_addr)
     res.roots.append(start_addr)
     # disconnected components become additional roots --------------------
-    remaining = [] if merge_only else [pid for pid in people if pid not in res.assigned]
+    remaining = [] if (merge_only or not new_roots) else [pid for pid in people if pid not in res.assigned]
+    if not new_roots and not merge_only:
+        left = [people[p].display for p in people if p not in res.assigned]
+        res.conflicts += [f"{n}: not connected to the start person; skipped (new_roots off)" for n in left]
     while remaining:
         pid = min(remaining, key=lambda p: (people[p].birth_year or 9999, p))
         roots_used = {int(str(a).split("-")[0]) for a in used} | {0}

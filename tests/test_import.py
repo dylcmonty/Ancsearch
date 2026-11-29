@@ -161,3 +161,15 @@ def test_vcard_married_name_and_typo(imported, tmp_path):
                             "BEGIN:VCARD", "N:Married;Ruth;;;", "X-MAIDENNAME:Older", "BDAY:1604-05-06", "END:VCARD", ""]))
     res = vcard.apply(store, vcard.load(f), "m.vcf")
     assert sorted(res["matched"]) == ["0-F", "0-MF", "0-MM"]
+
+
+def test_no_new_roots_adds_connected_only(store):
+    from ancsearch.place import Person, place
+    people = {
+        "a": Person("a", given="Avery", surname="Example", sex="M"),
+        "b": Person("b", given="Bo", surname="Example", sex="M", father="a"),
+        "z": Person("z", given="Zed", surname="Loner", sex="M"),     # not connected
+    }
+    res = place(people, "a", "0", store, {"importer": "t"}, new_roots=False)
+    assert sorted(res.created) == ["0", "0-1"]
+    assert any("Zed Loner" in c and "not connected" in c for c in res.conflicts)

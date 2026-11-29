@@ -40,7 +40,7 @@ ancsearch serve
 | Command | Purpose |
 |---|---|
 | `init PATH` | Create a private workspace (refuses to create one inside a git repo) |
-| `import gedcom FILE --home X` | Import an Ancestry/MyHeritage/Gramps GEDCOM relative to the home person (`--merge-only` to enrich existing profiles from an older export) |
+| `import gedcom FILE --home X` | Import an Ancestry/MyHeritage/Gramps GEDCOM relative to the home person (`--merge-only` to only enrich existing profiles; `--no-new-roots` to also add connected newcomers from an older export without creating disconnected roots) |
 | `import 23andme-tree FILE --address A` | Merge a 23andMe `family_tree.json`; `A` is the tester's address |
 | `import vcard FILES…` | Add names, birthdays and places from contact cards. Phone numbers, emails and street addresses are dropped |
 | `import genome FILES… --profile A` | Register raw, phased or ancestry-composition exports as a `DNA-` sample |
