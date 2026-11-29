@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}People · Ancsearch{% endblock %}
+{% block body %}
+<div class="panel">
+  <div class="listhead">
+    <h1>People <small>{{ rows|length }}</small></h1>
+    <input id="filter" placeholder="Filter by name, year or place" autofocus>
+  </div>
+  <table class="people" id="people">
+    <thead><tr><th data-k="0">Name</th><th data-k="1">Birth</th><th data-k="2">Birthplace</th><th data-k="3">Death</th><th data-k="4">Status</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><span class="dotsex sex-{{ r.sex|lower }}"></span><a href="{{ url_for('profile', address=r.a) }}">{{ r.surname }}{% if r.surname and r.given %}, {% endif %}{{ r.given or ('(unnamed)' if not r.surname) }}</a>
+          {% if r.dna %}<span class="dna">DNA</span>{% endif %} <a class="treeicon" href="{{ url_for('pedigree', address=r.a) }}" title="Show in tree">tree</a></td>
+        <td>{{ r.birth }}</td><td>{{ r.bplace }}</td><td>{{ r.death }}</td>
+        <td><span class="badge {{ r.status }}">{{ r.status }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<script>
+const f = document.getElementById('filter'), rows = [...document.querySelectorAll('#people tbody tr')];
+f.addEventListener('input', () => { const q = f.value.toLowerCase(); rows.forEach(r => r.hidden = q && !r.textContent.toLowerCase().includes(q)); });
+</script>
+{% endblock %}

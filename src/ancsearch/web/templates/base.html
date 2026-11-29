@@ -8,17 +8,19 @@
 {% block head %}{% endblock %}
 </head>
 <body>
-<header>
-  <a class="brand" href="{{ url_for('home') }}">Ancsearch</a>
-  <span class="ws">{{ ws_name }}</span>
+<header class="top">
+  <a class="brand" href="{{ url_for('home') }}"><span class="logo">A</span> Ancsearch</a>
   <nav>
-    <a href="{{ url_for('home') }}">Tree</a>
-    <a href="{{ url_for('profile', address='0') }}">Root</a>
+    <a href="{{ url_for('home') }}" class="{{ 'on' if view in ('pedigree','family','network') }}">Tree</a>
+    <a href="{{ url_for('people') }}" class="{{ 'on' if request.endpoint == 'people' }}">People</a>
+    <a href="{{ url_for('profile', address='0') }}" class="{{ 'on' if request.endpoint == 'profile' and request.view_args.address == '0' }}">Home person</a>
   </nav>
   <form action="{{ url_for('search') }}" method="get" class="search">
-    <input name="q" placeholder="Search names, places, sources…" value="{{ q or '' }}">
+    <input name="q" placeholder="Search people, places, records…" value="{{ q or '' }}" aria-label="Search">
+    <button aria-label="Search">Search</button>
   </form>
+  <span class="ws" title="private workspace">{{ ws_name }}</span>
 </header>
-<main>{% block body %}{% endblock %}</main>
+<main class="{% block mainclass %}{% endblock %}">{% block body %}{% endblock %}</main>
 </body>
 </html>

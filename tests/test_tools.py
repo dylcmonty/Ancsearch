@@ -61,6 +61,25 @@ def test_web_smoke(imported):
     r = c.post("/p/0-MM/add/father")
     assert r.status_code == 302 and store.exists("0-MMM")
     assert c.get("/search?q=Ruth").status_code == 200
+    home = c.get("/").get_data(as_text=True)
+    assert 'class="pedigree"' in home and "/tree/0-M" in home      # pedigree is the home page
+    ped = c.get("/tree/0-M?gens=5").get_data(as_text=True)
+    assert "/tree/0-MM" in ped
+    assert c.get("/family/0-M").status_code == 200
+    assert c.get("/network").status_code == 200
+    ppl = c.get("/people").get_data(as_text=True)
+    assert "Example" in ppl and "/tree/0-MM" in ppl
+    prof = c.get("/p/0-MM").get_data(as_text=True)
+    assert "Facts and events" in prof and "Family members" in prof
+    assert c.get("/tree/9-9").status_code == 404
+
+
+def test_timeline_and_dates():
+    from ancsearch.web.views import parse_date, initials
+    assert parse_date("16 Dec 1961") == (1961, 12, 16)
+    assert parse_date("abt 1830") == (1830, 0, 0)
+    assert parse_date("1950-03-26") == (1950, 3, 26)
+    assert initials("Mary Ann Example") == "ME" and initials("") == "?"
 
 
 def test_merge_duplicate_root(imported):

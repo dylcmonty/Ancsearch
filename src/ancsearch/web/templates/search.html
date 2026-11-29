@@ -1,15 +1,19 @@
 {% extends "base.html" %}
+{% from "_macros.html" import card %}
 {% block title %}Search · Ancsearch{% endblock %}
 {% block body %}
-<section class="card">
-  <h1>Search <small>{{ q }}</small></h1>
-  <form method="post" action="{{ url_for('reindex') }}" onsubmit="fetch(this.action,{method:'POST'}).then(()=>location.reload());return false;">
-    <button>Rebuild index</button></form>
-  <table>
+<div class="panel">
+  <div class="listhead">
+    <h1>Search {% if q %}<small>“{{ q }}” · {{ rows|length }} result{{ '' if rows|length == 1 else 's' }}</small>{% endif %}</h1>
+    <form method="post" action="{{ url_for('reindex') }}" onsubmit="fetch(this.action,{method:'POST'}).then(()=>location.reload());return false;">
+      <button>Rebuild index</button></form>
+  </div>
   {% for r in rows %}
-    <tr><td><a href="{{ url_for('profile', address=r.address) }}">{{ r.name }}</a></td><td><code>{{ r.address }}</code></td>
-      <td>{{ r.birth_year or '' }}–{{ r.death_year or '' }}</td><td class="muted">{{ r.hit }}</td></tr>
-  {% else %}<tr><td class="muted">{% if q %}no matches{% else %}type a query above{% endif %}</td></tr>{% endfor %}
-  </table>
-</section>
+    <div class="result">
+      {{ card(nodes, r.address) }}
+      <div class="hit muted">{{ r.hit }}</div>
+      <a class="btn" href="{{ url_for('pedigree', address=r.address) }}">Tree</a>
+    </div>
+  {% else %}<p class="muted">{% if q %}No matches.{% else %}Type a name, place, year or record in the search box above.{% endif %}</p>{% endfor %}
+</div>
 {% endblock %}

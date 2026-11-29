@@ -1,10 +1,13 @@
 {% extends "base.html" %}
+{% from "_macros.html" import viewtabs %}
+{% block mainclass %}wide{% endblock %}
 {% block title %}Tree · Ancsearch{% endblock %}
 {% block head %}
 <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
 {% endblock %}
 {% block body %}
 <div class="treebar">
+  {{ viewtabs(view, focus) }}
   <label>Focus <input id="focus" value="{{ focus }}" size="12"></label>
   <label>Show <select id="mode">
     <option value="all">everyone</option>

@@ -9,22 +9,73 @@ from ..paths import Address, AddressError
 from ..profiles import ProfileError, Store, blank, dump
 from ..sources import Catalog
 from ..tree import build, generation_layout
+from . import views
 
 
 def create_app(store: Store) -> Flask:
     app = Flask(__name__)
     app.config["store"] = store
+    app.jinja_env.globals["initials"] = views.initials   # visible inside imported macros
 
     def graph():
         return build(store)
 
     @app.context_processor
     def _ctx():
-        return {"ws_name": store.ws.root.name}
+        return {"ws_name": store.ws.root.name, "view": None}
+
+    def _focus(address: str, g) -> str:
+        a = store.resolve(address)
+        if a not in g.nodes:
+            abort(404)
+        return a
 
     @app.route("/")
     def home():
-        return render_template("tree.html", focus=request.args.get("focus", "0"))
+        focus = request.args.get("focus")
+        if focus:
+            return redirect(url_for("pedigree", address=focus))
+        return pedigree("0")
+
+    @app.route("/tree/<address>")
+    def pedigree(address):
+        g = graph()
+        if address == "0" and "0" not in g.nodes:
+            return render_template("empty.html")
+        a = _focus(address, g)
+        gens = max(3, min(6, request.args.get("gens", 4, type=int)))
+        cols = views.pedigree(g, a, gens)
+        kids = [c for u in views.unions(g, a) for c in u.children]
+        return render_template("pedigree.html", focus=a, cols=cols, gens=gens, nodes=g.nodes,
+                               kids=kids, view="pedigree")
+
+    @app.route("/family/<address>")
+    def family(address):
+        g = graph()
+        a = _focus(address, g)
+        f, m = views.parents_of(g, a)
+        return render_template("family.html", focus=a, nodes=g.nodes, father=f, mother=m,
+                               unions=views.unions(g, a), sibs=views.siblings(g, a), view="family")
+
+    @app.route("/network")
+    def network():
+        return render_template("network.html", focus=request.args.get("focus", "0"), view="network")
+
+    @app.route("/people")
+    def people():
+        g = graph()
+        rows = []
+        for a, p in g.nodes.items():
+            v = p.data.get("vitals") or {}
+            b = v.get("birth") or {}
+            dd = v.get("death") or {}
+            n = (p.data.get("identity") or {}).get("name") or {}
+            rows.append({"a": a, "name": p.name, "surname": n.get("surname") or "", "given": n.get("given") or "",
+                         "sex": p.sex, "birth": b.get("date") or "", "bplace": b.get("place") or "",
+                         "death": dd.get("date") or "", "dplace": dd.get("place") or "",
+                         "status": p.status, "dna": bool((p.data.get("genetics") or {}).get("samples"))})
+        rows.sort(key=lambda r: (r["surname"].lower() or "~", r["given"].lower(), r["a"]))
+        return render_template("people.html", rows=rows)
 
     @app.route("/api/graph")
     def api_graph():
@@ -74,9 +125,12 @@ def create_app(store: Store) -> Flask:
             "siblings": sorted(g.siblings(address)),
         }
         names = {a: g.nodes[a].name for a in g.nodes}
-        events = sorted(p.data.get("events") or [], key=lambda e: str(e.get("date") or ""))
-        return render_template("profile.html", p=p, rel=rel, names=names, cat=cat, events=events,
-                               describe=p.address.describe(), yaml_text=dump(p.data))
+        f, m = views.parents_of(g, address)
+        return render_template("profile.html", p=p, rel=rel, names=names, cat=cat, nodes=g.nodes,
+                               father=f, mother=m, unions=views.unions(g, address),
+                               sibs=views.siblings(g, address), facts=views.timeline(g, address),
+                               describe=p.address.describe(), yaml_text=dump(p.data),
+                               tab=request.args.get("tab", "facts"))
 
     @app.route("/p/<address>/edit", methods=["GET", "POST"])
     def edit(address):
@@ -135,7 +189,8 @@ def create_app(store: Store) -> Flask:
     def search():
         q = request.args.get("q", "").strip()
         rows = index_mod.search(store, q) if q else []
-        return render_template("search.html", q=q, rows=rows)
+        nodes = graph().nodes if rows else {}
+        return render_template("search.html", q=q, rows=rows, nodes=nodes)
 
     @app.route("/api/reindex", methods=["POST"])
     def reindex():

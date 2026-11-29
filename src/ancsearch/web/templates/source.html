@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ sid }} · Ancsearch{% endblock %}
 {% block body %}
-<section class="card">
+<section class="panel">
   <h1>{{ sid }} <small>{{ e.title }}</small></h1>
   <p class="muted">{{ e.type }} · {{ e.evidence_class }}{% if e.repository %} · {{ e.repository }}{% endif %}
     {% if e.url %} · <a href="{{ e.url }}" target="_blank" rel="noopener">original</a>{% endif %}</p>
@@ -30,7 +30,7 @@
     <p class="muted">No local copy stored yet. Save the document into the workspace and attach it to {{ sid }}.</p>
   {% endif %}
 </section>
-<section class="card">
+<section class="panel">
   <h2>Cited by</h2>
   <table>{% for a, name, c in cites %}
     <tr><td><a href="{{ url_for('profile', address=a) }}">{{ name }}</a> <code>{{ a }}</code></td>

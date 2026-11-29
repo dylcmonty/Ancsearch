@@ -1,0 +1,34 @@
+{# Person card used in the pedigree, family view and sidebars. #}
+{% macro card(nodes, a, href=None, cls='', label=None) -%}
+  {%- set p = nodes.get(a) if a else None -%}
+  {%- if p -%}
+  {%- set hg = (p.data.genetics or {}).haplogroups or {} -%}
+  <a class="pcard sex-{{ p.sex|lower }} st-{{ p.status }} {{ cls }}" href="{{ href or url_for('profile', address=a) }}"
+     title="{{ p.name }} · {{ a }}{% set b = (p.data.vitals or {}).birth %}{% if b and b.place %} · b. {{ b.place }}{% endif %}">
+    <span class="av">{{ initials(p.name) }}</span>
+    <span class="txt">
+      {% if label %}<span class="rel">{{ label }}</span>{% endif %}
+      <span class="nm">{{ p.name }}</span>
+      <span class="yr">{{ p.lifespan() or '&nbsp;'|safe }}{% if (p.data.genetics or {}).samples %} <span class="dna" title="DNA sample">DNA</span>{% endif %}{% if p.status == 'hypothesis' %} <span class="hyp">hypothesis</span>{% endif %}</span>
+    </span>
+  </a>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro empty(role, child=None) -%}
+  <div class="pcard empty">
+    <span class="av">+</span>
+    <span class="txt"><span class="nm muted">Unknown {{ role }}</span>
+    {%- if child %}
+      <form method="post" action="{{ url_for('add_relative', address=child, relation=role) }}"><button class="link">Add {{ role }}</button></form>
+    {%- endif %}</span>
+  </div>
+{%- endmacro %}
+
+{% macro viewtabs(view, focus) -%}
+  <div class="viewtabs">
+    <a class="{{ 'on' if view == 'pedigree' }}" href="{{ url_for('pedigree', address=focus) }}">Pedigree</a>
+    <a class="{{ 'on' if view == 'family' }}" href="{{ url_for('family', address=focus) }}">Family</a>
+    <a class="{{ 'on' if view == 'network' }}" href="{{ url_for('network', focus=focus) }}">Whole tree</a>
+  </div>
+{%- endmacro %}

@@ -1,104 +1,159 @@
 {% extends "base.html" %}
+{% from "_macros.html" import card %}
 {% block title %}{{ p.name }} · Ancsearch{% endblock %}
-{% macro link(a) -%}
-  {%- if a %}<a href="{{ url_for('profile', address=a) }}">{{ names.get(a, a) }}</a> <code>{{ a }}</code>{% else %}<span class="muted">unknown</span>{% endif -%}
-{%- endmacro %}
 {% block body %}
 {% set d = p.data %}
-<div class="profile">
-  <section class="card head">
-    <h1>{{ p.name }} <small>{{ p.lifespan() }}</small></h1>
-    <p><code>{{ p.address }}</code> · {{ describe }} · sex {{ p.sex }} ·
+{% set v = d.vitals or {} %}
+{% set a = p.address|string %}
+<section class="hero sex-{{ p.sex|lower }}">
+  <div class="av big">{{ initials(p.name) }}</div>
+  <div class="who">
+    <h1>{{ p.name }}</h1>
+    <div class="lifeline">
+      {% if v.birth %}<div><b>Birth</b> {{ v.birth.date or 'unknown' }}{% if v.birth.place %} · {{ v.birth.place }}{% endif %}</div>{% endif %}
+      {% if v.death %}<div><b>Death</b> {{ v.death.date or 'unknown' }}{% if v.death.place %} · {{ v.death.place }}{% endif %}</div>
+      {% elif d.identity.living is sameas true %}<div><b>Living</b></div>{% endif %}
+    </div>
+    <div class="meta">
       <span class="badge {{ p.status }}">{{ p.status }}</span>
-      {% if d.identity.living is sameas true %}<span class="badge living">living</span>{% endif %}</p>
-    <p class="actions">
-      <a class="btn" href="{{ url_for('edit', address=p.address|string) }}">Edit YAML</a>
-      <a class="btn" href="{{ url_for('home', focus=p.address|string) }}">Show in tree</a>
+      {% if (d.genetics or {}).samples %}<span class="badge dna">DNA tested</span>{% endif %}
+      <span class="muted">{{ describe }}</span> <code title="position in the tree (file name)">{{ a }}</code>
+      {% if d.identity.alt_names %}<span class="muted">· also {% for n in d.identity.alt_names %}{{ n.given }} {{ n.surname }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+    </div>
+  </div>
+  <div class="heroact">
+    <a class="btn primary" href="{{ url_for('pedigree', address=a) }}">Tree</a>
+    <a class="btn" href="{{ url_for('family', address=a) }}">Family</a>
+    <a class="btn" href="{{ url_for('edit', address=a) }}">Edit</a>
+    <details class="menu"><summary class="btn">Add relative ▾</summary>
+      <div class="menubox">
       {% for r in ['father','mother','partner','child','sibling'] %}
-      <form method="post" action="{{ url_for('add_relative', address=p.address|string, relation=r) }}">
-        <button>+ {{ r }}</button></form>
+        <form method="post" action="{{ url_for('add_relative', address=a, relation=r) }}"><button class="link">{{ r|capitalize }}</button></form>
       {% endfor %}
-    </p>
-    {% if d.identity.alt_names %}<p class="muted">Also: {% for n in d.identity.alt_names %}{{ n.given }} {{ n.surname }}{% if n.type %} ({{ n.type }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+      </div></details>
+  </div>
+</section>
+
+{% set gen = d.genetics or {} %}
+{% set r = d.research or {} %}
+<nav class="tabs" id="tabs">
+  <a href="?tab=facts" data-tab="facts">Facts</a>
+  <a href="?tab=sources" data-tab="sources">Sources <span class="n">{{ (d.sources or [])|length }}</span></a>
+  {% if gen %}<a href="?tab=dna" data-tab="dna">DNA</a>{% endif %}
+  <a href="?tab=research" data-tab="research">Research {% set nr = (r.questions or [])|length + (r.conflicts or [])|length + (r.hypotheses or [])|length %}{% if nr %}<span class="n">{{ nr }}</span>{% endif %}</a>
+  <a href="?tab=details" data-tab="details">Details</a>
+</nav>
+
+<div class="pgrid">
+<div class="pmain">
+  <section class="tab" id="tab-facts">
+    {% if d.biography %}<div class="panel bio">{{ d.biography }}</div>{% endif %}
+    <div class="panel">
+      <h2>Facts and events</h2>
+      <ol class="timeline">
+      {% for f in facts %}
+        <li class="{{ f.kind }}">
+          <div class="when">{{ f.date or '—' }}{% if f.age is not none and f.age >= 0 %}<span class="age">Age {{ f.age }}</span>{% endif %}</div>
+          <div class="dot"></div>
+          <div class="what">
+            <div class="ttl">{{ f.title }}{% for s in f.sources %} <a class="src" href="{{ url_for('source', src_id=s) }}" title="source">{{ s }}</a>{% endfor %}</div>
+            {% if f.place %}<div class="plc">{{ f.place }}</div>{% endif %}
+            {% if f.detail %}<div class="dtl">{% if f.family %}<a href="{{ url_for('profile', address=f.family) }}">{{ f.detail }}</a>{% else %}{{ f.detail }}{% endif %}</div>{% endif %}
+          </div>
+        </li>
+      {% else %}<li class="muted">No facts recorded yet. <a href="{{ url_for('edit', address=a) }}">Add some</a>.</li>{% endfor %}
+      </ol>
+      {% for k, vv in v.items() %}{% for alt in vv.alternatives or [] %}
+        <p class="muted alt">Alternative {{ k }}: {{ alt.date }} {{ alt.place or '' }} ({{ alt['from'] }})</p>
+      {% endfor %}{% endfor %}
+    </div>
   </section>
 
-  <section class="card">
-    <h2>Family <small>(derived from filenames)</small></h2>
-    <table>
-      <tr><th>Father</th><td>{{ link(rel.father) }}</td></tr>
-      <tr><th>Mother</th><td>{{ link(rel.mother) }}</td></tr>
-      {% for x in rel.parents if x not in [rel.father, rel.mother] %}<tr><th>Parent</th><td>{{ link(x) }}</td></tr>{% endfor %}
-      <tr><th>Partners</th><td>{% for x in rel.partners %}{{ link(x) }}<br>{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
-      <tr><th>Siblings</th><td>{% for x in rel.siblings %}{{ link(x) }}<br>{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
-      <tr><th>Children</th><td>{% for x in rel.children %}{{ link(x) }}<br>{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
-    </table>
+  <section class="tab" id="tab-sources">
+    <div class="panel">
+      <h2>Sources</h2>
+      {% for c in d.sources or [] %}
+        {% set e = cat.get(c.id, {}) %}
+        <div class="srcrow">
+          <a class="sid" href="{{ url_for('source', src_id=c.id, bbox=(c.bbox|join(',')) if c.bbox else None, who=a) }}">{{ c.id }}</a>
+          <div>
+            <div class="ttl">{{ e.title or c.title or 'Untitled source' }}</div>
+            <div class="muted">{{ e.type or '' }}{% if e.evidence_class %} · {{ e.evidence_class }}{% endif %}{% if c.page %} · {{ c.page }}{% endif %}</div>
+            {% if c.evidence %}<div>{{ c.evidence }}</div>{% endif %}
+          </div>
+          <div class="right">
+            {% if c.url or e.url %}<a href="{{ c.url or e.url }}" target="_blank" rel="noopener">Open ↗</a>{% endif %}
+            {% if c.status %}<span class="badge">{{ c.status }}</span>{% endif %}
+          </div>
+        </div>
+      {% else %}<p class="muted">No sources yet.</p>{% endfor %}
+    </div>
   </section>
 
-  <section class="card">
-    <h2>Vitals</h2>
-    <table>
-    {% for k, v in (d.vitals or {}).items() %}
-      <tr><th>{{ k }}</th><td>{{ v.date or '' }} {% if v.place %}· {{ v.place }}{% endif %}
-        {% for s in v.sources or [] %} <a class="src" href="{{ url_for('source', src_id=s) }}">{{ s }}</a>{% endfor %}
-        {% for alt in v.alternatives or [] %}<br><span class="muted">alt: {{ alt.date }} {{ alt.place or '' }} ({{ alt['from'] }})</span>{% endfor %}</td></tr>
-    {% else %}<tr><td class="muted">none recorded</td></tr>{% endfor %}
-    </table>
-  </section>
-
-  {% if d.events %}
-  <section class="card">
-    <h2>Events</h2>
-    <table>
-    {% for e in events %}
-      <tr><th>{{ e.type }}</th><td>{{ e.date or '' }}</td><td>{{ e.place or '' }}</td><td>{{ e.value or '' }}</td></tr>
-    {% endfor %}
-    </table>
-  </section>
-  {% endif %}
-
-  {% set gen = d.genetics or {} %}
   {% if gen %}
-  <section class="card">
-    <h2>Genetics</h2>
-    {% if gen.samples %}<p>Samples: {% for s in gen.samples %}<code>{{ s }}</code> {% endfor %}</p>{% endif %}
-    <table>
-    {% for k, h in (gen.haplogroups or {}).items() %}
-      <tr><th>{{ k }}</th><td><b>{{ h.value }}</b></td><td><span class="badge">{{ h.status }}</span></td>
-        <td class="muted">{% if h.from_profile %}from {{ link(h.from_profile) }}{% endif %} {{ h.tool or '' }} {{ h.tool_version or h.tree or '' }}</td></tr>
-    {% endfor %}
-    </table>
+  <section class="tab" id="tab-dna">
+    <div class="panel">
+      <h2>DNA</h2>
+      {% if gen.samples %}<p>Samples: {% for s in gen.samples %}<code>{{ s }}</code> {% endfor %}</p>{% endif %}
+      {% for k, h in (gen.haplogroups or {}).items() %}
+        <div class="hg">
+          <div class="hgk">{{ {'y': 'Paternal (Y-DNA)', 'mt': 'Maternal (mtDNA)'}.get(k, k) }}</div>
+          <div class="hgv">{{ h.value }} <span class="badge">{{ h.status }}</span></div>
+          <div class="muted">{% if h.from_profile %}inferred from {{ names.get(h.from_profile, h.from_profile) }} · {% endif %}{{ h.tool or '' }} {{ h.tool_version or h.tree or '' }}</div>
+          {% if h.refined %}<div class="refined">Refined: <b>{{ h.refined.value }}</b>{% if h.refined.candidate %} · candidate <b>{{ h.refined.candidate }}</b> ({{ h.refined.candidate_status }}){% endif %}
+            <div class="muted">{{ h.refined.basis }}. {{ h.refined.note }}</div></div>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
   </section>
   {% endif %}
 
-  {% if d.biography %}<section class="card"><h2>Biography / notes</h2><pre class="bio">{{ d.biography }}</pre></section>{% endif %}
-
-  <section class="card">
-    <h2>Sources ({{ (d.sources or [])|length }})</h2>
-    <table class="sources">
-    {% for c in d.sources or [] %}
-      {% set e = cat.get(c.id, {}) %}
-      <tr>
-        <td><a href="{{ url_for('source', src_id=c.id, bbox=(c.bbox|join(',')) if c.bbox else None, who=p.address|string) }}">{{ c.id }}</a></td>
-        <td>{{ e.title or c.title or '' }}<br><span class="muted">{{ e.type }} · {{ e.evidence_class }}</span></td>
-        <td>{{ c.evidence or '' }}{% if c.page %}<br><span class="muted">{{ c.page }}</span>{% endif %}</td>
-        <td>{% if c.url or e.url %}<a href="{{ c.url or e.url }}" target="_blank" rel="noopener">link</a>{% endif %}
-            {% if e.file %}<br>file{% endif %}</td>
-        <td><span class="badge">{{ c.status }}</span></td>
-      </tr>
-    {% else %}<tr><td class="muted">no sources yet</td></tr>{% endfor %}
-    </table>
+  <section class="tab" id="tab-research">
+    <div class="panel">
+      <h2>Research</h2>
+      {% for key, lbl in [('questions','Open questions'),('conflicts','Conflicts'),('hypotheses','Hypotheses'),('searched','Already searched')] %}{% if r[key] %}
+        <h3>{{ lbl }}</h3><ul>{% for q in r[key] %}<li>{{ q }}</li>{% endfor %}</ul>
+      {% endif %}{% endfor %}
+      {% if not (r.questions or r.conflicts or r.hypotheses or r.searched) %}<p class="muted">Nothing recorded.</p>{% endif %}
+    </div>
   </section>
 
-  {% set r = d.research or {} %}
-  {% if r.questions or r.conflicts or r.hypotheses %}
-  <section class="card">
-    <h2>Research</h2>
-    {% for key in ['questions','conflicts','hypotheses'] %}{% if r[key] %}
-      <h3>{{ key }}</h3><ul>{% for q in r[key] %}<li>{{ q }}</li>{% endfor %}</ul>
-    {% endif %}{% endfor %}
+  <section class="tab" id="tab-details">
+    <div class="panel">
+      <h2>Details <a class="btn" href="{{ url_for('edit', address=a) }}">Edit YAML</a></h2>
+      <pre>{{ yaml_text }}</pre>
+    </div>
   </section>
-  {% endif %}
-
-  <details class="card"><summary>Raw YAML</summary><pre>{{ yaml_text }}</pre></details>
 </div>
+
+<aside class="pside">
+  <div class="panel fam">
+    <h2>Family members</h2>
+    <h3>Parents</h3>
+    {% if father %}{{ card(nodes, father, cls='small') }}{% endif %}
+    {% if mother %}{{ card(nodes, mother, cls='small') }}{% endif %}
+    {% if not father and not mother %}<p class="muted">Unknown</p>{% endif %}
+    <h3>Spouse and children</h3>
+    {% for u in unions %}
+      {% if u.partner %}{{ card(nodes, u.partner, cls='small') }}{% else %}<div class="muted small">Other parent unknown</div>{% endif %}
+      <div class="indent">{% for c in u.children %}{{ card(nodes, c, cls='small') }}{% endfor %}</div>
+    {% else %}<p class="muted">None recorded</p>{% endfor %}
+    {% if sibs %}<h3>Siblings</h3>
+    {% for s in sibs %}{{ card(nodes, s, cls='small') }}{% endfor %}{% endif %}
+  </div>
+</aside>
+</div>
+
+<script>
+(function(){
+  const tabs = document.querySelectorAll('#tabs a');
+  function show(t){
+    if (!document.getElementById('tab-' + t)) t = 'facts';
+    document.querySelectorAll('.tab').forEach(s => s.hidden = s.id !== 'tab-' + t);
+    tabs.forEach(a => a.classList.toggle('on', a.dataset.tab === t));
+  }
+  tabs.forEach(a => a.addEventListener('click', e => { e.preventDefault(); show(a.dataset.tab); history.replaceState(null, '', a.href); }));
+  show({{ tab|tojson }});
+})();
+</script>
 {% endblock %}
