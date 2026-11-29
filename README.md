@@ -40,7 +40,7 @@ ancsearch serve
 | Command | Purpose |
 |---|---|
 | `init PATH` | Create a private workspace (refuses to create one inside a git repo) |
-| `import gedcom FILE --home X` | Import an Ancestry/MyHeritage/Gramps GEDCOM relative to the home person |
+| `import gedcom FILE --home X` | Import an Ancestry/MyHeritage/Gramps GEDCOM relative to the home person (`--merge-only` to enrich existing profiles from an older export) |
 | `import 23andme-tree FILE --address A` | Merge a 23andMe `family_tree.json`; `A` is the tester's address |
 | `import vcard FILES…` | Add names, birthdays and places from contact cards. Phone numbers, emails and street addresses are dropped |
 | `import genome FILES… --profile A` | Register raw, phased or ancestry-composition exports as a `DNA-` sample |
@@ -50,7 +50,9 @@ ancsearch serve
 | `genetics list/summary/classify/fetch-reference` | Local genetic processing |
 | `index rebuild` | Rebuild the SQLite FTS5 search cache |
 | `validate` | Check grammar, references and chronology |
-| `rename OLD NEW --no-dry-run` | Move a whole branch safely |
+| `rename OLD NEW --no-dry-run` | Move a whole branch to a free address |
+| `merge SRC DST --no-dry-run` | Fold a duplicate profile into another; SRC becomes an alias (`--drop-position` if SRC's position is wrong) |
+| `graft OLD NEW --no-dry-run` | Move a misplaced branch onto its correct position, merging with people already there |
 | `export gedcom` | GEDCOM 5.5.1 export (living people redacted by default) |
 | `serve` | Local website on 127.0.0.1 |
 

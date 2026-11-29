@@ -96,7 +96,8 @@ def _date(v: str) -> str:
     v = v.strip()
     m = re.match(r"^(\d{4}|-{2})-?(\d{2})-?(\d{2})", v)
     if m:
-        y = None if m.group(1) == "--" else m.group(1)
+        # Apple Contacts stores "no year" birthdays as 1604
+        y = None if m.group(1) in ("--", "1604") else m.group(1)
         return f"{y}-{m.group(2)}-{m.group(3)}" if y else f"--{m.group(2)}-{m.group(3)}"
     return v
 
@@ -144,12 +145,10 @@ def apply(store, cards: list[dict], label: str) -> dict:
                 f"{r.get('label') or 'related'}: {r['name']}" for r in c["related"]))
         if c.get("note"):
             note_bits.append(redact(c["note"]))
-        # match: strict (name + birth year) first, then unique name-only match
+        # match: strict (name + birth year) first, then a unique loose match
         hits = [p for p in profiles if is_match(p, x, strict=True)]
         if not hits:
-            loose = [p for p in profiles if is_match(p, x, strict=False)
-                     and _full(p) == f"{_n(given)} {_n(surname)}"]
-            hits = loose if len(loose) == 1 else []
+            hits = _loose(profiles, x, given, surname)
         if len(hits) != 1:
             unmatched.append({"name": x.display, "birth": c.get("birth"),
                               "relations": c.get("related"), "candidates": [str(h.address) for h in hits]})
@@ -171,6 +170,57 @@ def apply(store, cards: list[dict], label: str) -> dict:
         q.write_text(yaml.safe_dump(unmatched, sort_keys=False, allow_unicode=True))
     store.ws.log("import.vcard", matched=len(matched), unmatched=len(unmatched))
     return {"matched": matched, "unmatched": unmatched}
+
+
+def _lev1(a: str, b: str) -> bool:
+    """Edit distance <= 1."""
+    if a == b:
+        return True
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = j = diff = 0
+    while i < len(a) and j < len(b):
+        if a[i] != b[j]:
+            diff += 1
+            if diff > 1:
+                return False
+            if len(a) == len(b):
+                i += 1
+            j += 1
+        else:
+            i += 1
+            j += 1
+    return diff + (len(b) - j) <= 1
+
+
+def _loose(profiles, x, given: str, surname: str) -> list:
+    from ..place import _norm, given_eq, is_match
+    full_given = _norm(given).split()
+    out = []
+    for p in profiles:
+        n = (p.data.get("identity") or {}).get("name") or {}
+        pg, ps = _norm(n.get("given", "")).split(), _norm(n.get("surname", ""))
+        if not pg or not full_given or not given_eq(pg[0], full_given[0]):
+            continue
+        names = {_norm(surname)} | {_norm(a.get("surname", "")) for a in x.alt_names}
+        same_surname = any(sn and (ps == sn or (len(sn) >= 5 and _lev1(ps, sn))) for sn in names)
+        if not (same_surname or "F" in (p.sex, x.sex)):
+            continue
+        by, xy = p.birth_year, x.birth_year
+        if by and xy and abs(by - xy) > 1:
+            continue
+        out.append((p, pg, same_surname))
+    if len(out) > 1 and len(full_given) > 1:
+        # tie-break on middle name / initial
+        mid = full_given[1]
+        narrowed = [o for o in out if len(o[1]) > 1 and (o[1][1] == mid or o[1][1][:1] == mid[:1] and len(o[1][1]) == 1)]
+        out = narrowed or out
+    if len(out) > 1:
+        narrowed = [o for o in out if o[2]]
+        out = narrowed or out
+    return [out[0][0]] if len(out) == 1 else []
 
 
 def _n(s: str) -> str:

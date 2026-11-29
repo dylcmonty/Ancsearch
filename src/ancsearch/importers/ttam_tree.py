@@ -20,8 +20,14 @@ def _occ(o: Any) -> dict:
         return {}
     if isinstance(o, str):
         return {"date": o}
+    if isinstance(o, dict) and o.get("year"):
+        date = "-".join(f"{int(o[k]):0{w}d}" for k, w in (("year", 4), ("month", 2), ("day", 2))
+                        if str(o.get(k) or "").isdigit())
+        place = o.get("location") or ", ".join(
+            str(o[k]) for k in ("city", "county", "state", "country") if o.get(k))
+        return {k: v for k, v in {"date": date, "place": place}.items() if v}
     if isinstance(o, dict):
-        date = o.get("date") or o.get("year") or o.get("date_string")
+        date = o.get("date") or o.get("date_string")
         if isinstance(date, dict):
             date = "-".join(str(date[k]) for k in ("year", "month", "day") if date.get(k))
         place = o.get("place") or o.get("location") or o.get("location_string")

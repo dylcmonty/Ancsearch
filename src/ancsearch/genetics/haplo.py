@@ -1,6 +1,6 @@
 """Haplogroup classification wrappers (all processing is local).
 
-* Y-DNA: 23andMe ``yhaplo`` (pip install yhaplo).  Input is written in yhaplo's
+* Y-DNA: 23andMe ``yhaplo`` (installed from github.com/23andMe/yhaplo).  Input is written in yhaplo's
   sample-major ``.genos.txt`` format from the Y calls of a raw file.
 * mtDNA: HaploGrep 3 (Java).  Input is written as an HSD file listing the
   differences from the rCRS reference at every called MT position.
@@ -73,7 +73,7 @@ def yhaplo_cmd() -> list[str]:
     sibling = Path(sys.executable).with_name("yhaplo")
     if sibling.exists():
         return [str(sibling)]
-    raise ToolMissing("yhaplo not found: pip install 'ancsearch[genetics]' or pip install yhaplo")
+    raise ToolMissing("yhaplo not found: pip install 'git+https://github.com/23andMe/yhaplo.git'")
 
 
 def run_yhaplo(ws: Workspace, sid: str, raw: Path) -> dict:
@@ -141,7 +141,7 @@ def haplogrep_cmd(ws: Workspace) -> list[str]:
                       "into <workspace>/genetics/tools/ or set HAPLOGREP3_JAR")
 
 
-def run_haplogrep(ws: Workspace, sid: str, raw: Path, tree: str = "phylotree-rcrs@17.2") -> dict:
+def run_haplogrep(ws: Workspace, sid: str, raw: Path, tree: str = "phylotree-rcrs@17.3") -> dict:
     ref = load_fasta(fetch_rcrs(ws))
     work = ws.genetics / "processed" / sid / "haplogrep"
     work.mkdir(parents=True, exist_ok=True)
@@ -150,7 +150,10 @@ def run_haplogrep(ws: Workspace, sid: str, raw: Path, tree: str = "phylotree-rcr
     out = work / f"{sid}.haplogrep.txt"
     cmd = haplogrep_cmd(ws) + ["classify", "--input", str(hsd), "--output", str(out),
                                "--tree", tree, "--extend-report"]
-    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=work)
+    tool_dir = Path(cmd[-1]).parent if cmd[0] != "java" else Path(cmd[2]).parent
+    # absolute paths so HaploGrep can run from its own folder (where it caches trees)
+    cmd = [c if not c.startswith(str(work)) else str(Path(c).resolve()) for c in cmd]
+    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=tool_dir)
     (work / "haplogrep.log").write_text(proc.stdout + "\n" + proc.stderr)
     if proc.returncode != 0 or not out.exists():
         raise RuntimeError(f"HaploGrep failed (see {work/'haplogrep.log'})")

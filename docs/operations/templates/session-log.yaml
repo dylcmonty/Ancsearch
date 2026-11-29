@@ -1,0 +1,13 @@
+# research/history/<YYYY-MM-DD>-<agent>-<topic>.yaml
+date: 2026-01-01
+agent: <human or tool name>
+phase: 2
+focus: [0-MMF, 0-MMFM]
+read_first: [research/history/<previous>.yaml, research/queue/<file>.yaml]
+done:
+  - Found 1880 census household for 0-MMF; catalogued as SRC-000123; cited birth year and place.
+changed:
+  - "merge 3 0-MMFM (duplicate from export)"
+open:
+  - 0-MMFM marriage record not found in county index; try church archives next.
+next_session: Continue 0-MMFM marriage; then 0-MMFF parents.

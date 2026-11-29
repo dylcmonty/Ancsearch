@@ -72,6 +72,18 @@ def _first(s: str) -> str:
     return n[0] if n else ""
 
 
+def given_eq(a: str, b: str) -> bool:
+    """Equal first given names, allowing spelling/transcription variants
+    (Marta ~ Martha and Kathy ~ Kathleen match; Wm ~ William is NOT handled)."""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if min(len(a), len(b)) >= 3 and (a.startswith(b) or b.startswith(a)):
+        return True
+    return min(len(a), len(b)) >= 4 and a[:3] == b[:3]
+
+
 def names_of_profile(p: Profile) -> list[tuple[str, str]]:
     ident = p.data.get("identity") or {}
     out = []
@@ -93,10 +105,20 @@ def is_match(p: Profile, x: Person, *, strict: bool = True) -> bool:
     if x.sex in "MF" and p.sex in "MF" and x.sex != p.sex:
         return False
     pn, xn = names_of_profile(p), names_of_person(x)
-    name_ok = any(a[0] and a[0] == b[0] and a[1] and a[1] == b[1] for a in pn for b in xn)
+    if not strict and not any(b[0] or b[1] for b in xn):
+        return True        # an unnamed placeholder adds nothing that could conflict
+    name_ok = any(given_eq(a[0], b[0]) and a[1] and a[1] == b[1] for a in pn for b in xn)
     if not name_ok:
-        # given-name-only match is accepted for non-strict (positional) checks
-        if strict or not any(a[0] and a[0] == b[0] for a in pn for b in xn):
+        if strict:
+            return False
+        # positional (same slot) checks: given name alone is enough (surnames
+        # change at marriage); with no given name on either side, use surname
+        # surnames may legitimately differ for women (marriage) or when one is missing
+        surname_free = "F" in (p.sex, x.sex) or not any(a[1] for a in pn) or not any(b[1] for b in xn)
+        given_ok = surname_free and any(given_eq(a[0], b[0]) for a in pn for b in xn)
+        no_given = not any(a[0] for a in pn) or not any(b[0] for b in xn)
+        surname_ok = any(a[1] and a[1] == b[1] for a in pn for b in xn)
+        if not (given_ok or (no_given and surname_ok)):
             return False
     by, xy = p.birth_year, x.birth_year
     if by and xy:
@@ -183,7 +205,12 @@ def merge_into(data: dict, x: Person, provenance: dict) -> list[str]:
 
 
 def place(people: dict[str, Person], start_id: str, start_addr: str, store: Store,
-          provenance: dict, *, dry_run: bool = False) -> PlaceResult:
+          provenance: dict, *, dry_run: bool = False, merge_only: bool = False) -> PlaceResult:
+    """Place ``people`` relative to ``start_id`` at ``start_addr``.
+
+    merge_only: only enrich profiles that already exist; people who cannot be
+    matched are reported (not created) and the walk does not continue past them.
+    """
     res = PlaceResult()
     existing = {str(a): None for a in store.addresses()}
     used: set[str] = set(existing) | set(store.aliases())
@@ -215,11 +242,12 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
             cache[addr] = store.load(addr)
         return cache[addr]
 
-    def find_existing(x: Person, preferred: str | None) -> str | None:
-        if preferred and preferred in existing and preferred not in claimed:
-            p = load(preferred)
-            if p and is_match(p, x, strict=False):
-                return preferred
+    def find_existing(x: Person, preferred: str | None, candidates: list[str]) -> str | None:
+        for cand in ([preferred] if preferred else []) + candidates:
+            if cand in existing and cand not in claimed:
+                p = load(cand)
+                if p and is_match(p, x, strict=False):
+                    return cand
         for addr in existing:
             if addr in claimed:
                 continue
@@ -228,9 +256,10 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
                 return addr
         return None
 
-    def assign(pid: str, addr: str) -> str:
+    def assign(pid: str, addr: str, candidates: list[str] | None = None) -> str:
         x = people[pid]
-        hit = find_existing(x, addr)
+        candidates = candidates or []
+        hit = find_existing(x, addr, candidates)
         if hit:
             claimed.add(hit)
             res.assigned[pid] = hit
@@ -241,10 +270,13 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
                 notes = merge_into(p.data, x, provenance | {"ref": pid})
                 res.conflicts += [f"{hit}: {n}" for n in notes]
                 store.save(hit, p.data)
-            if hit != addr and addr not in used:
+            if hit != addr and hit not in candidates:
                 res.conflicts.append(
                     f"{x.display}: matched existing {hit} but import path suggests {addr}")
             return hit
+        if merge_only:
+            res.conflicts.append(f"{x.display}: not found in workspace (import suggests {addr})")
+            return ""
         if addr in used:
             res.conflicts.append(f"{x.display}: slot {addr} occupied by someone else")
             return ""
@@ -260,6 +292,19 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
         while str(make(n)) in used:
             n += 1
         return str(make(n))
+
+    def existing_under(make, start: int = 1) -> list[str]:
+        """Existing addresses make(start), make(start+1)... (stops at a gap of 5)."""
+        out, gap, n = [], 0, start
+        while gap < 5 and n < 200:
+            a = str(make(n))
+            if a in existing:
+                out.append(a)
+                gap = 0
+            else:
+                gap += 1
+            n += 1
+        return out
 
     def walk(start: str, addr: str) -> None:
         got = assign(start, addr)
@@ -300,7 +345,10 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
                 # (an ancestor's co-parent is reached through their shared child
                 # first, so any partner still unassigned here is an extra union)
                 slot = next_free(lambda k: A.partner(k))
-                if assign(q_id, slot):
+                cands = existing_under(lambda k: A.partner(k))
+                if A.ends_in_parent:
+                    cands.insert(0, str(A.partner(0)))
+                if assign(q_id, slot, cands):
                     q.append(q_id)
             # 3. children -------------------------------------------------
             kids = sorted((c for c in children.get(pid, []) if c not in res.assigned),
@@ -308,7 +356,13 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
             for c in kids:
                 other = next((p for p in people[c].parent_ids() if p != pid), None)
                 union = None
-                if other and other in res.assigned:
+                base = A
+                if (other and other in res.assigned and A.last is not None and A.last.kind == "SP"
+                        and res.assigned[other] == str(A.prefix)):
+                    # reached from the partner's side: the child belongs to the
+                    # prefix person's union K<k> with this partner
+                    base, union = A.prefix, int(A.last.value)
+                elif other and other in res.assigned:
                     oa = res.assigned[other]
                     if A.ends_in_parent and oa == str(A.partner(0)):
                         union = 0
@@ -326,24 +380,34 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
                         union = 1
                         while str(A.partner(union)) in used and union < 50:
                             union += 1
-                slot = next_free(lambda n: A.child(n, union))
-                if assign(c, slot):
+                slot = next_free(lambda n: base.child(n, union))
+                cands = existing_under(lambda n: base.child(n, union))
+                if assign(c, slot, cands):
                     q.append(c)
 
     walk(start_id, start_addr)
     res.roots.append(start_addr)
     # disconnected components become additional roots --------------------
-    remaining = [pid for pid in people if pid not in res.assigned]
+    remaining = [] if merge_only else [pid for pid in people if pid not in res.assigned]
     while remaining:
         pid = min(remaining, key=lambda p: (people[p].birth_year or 9999, p))
         roots_used = {int(str(a).split("-")[0]) for a in used} | {0}
         r = max(roots_used) + 1
         walk(pid, str(r))
-        res.roots.append(str(r))
+        if pid in res.assigned:
+            res.roots.append(res.assigned[pid].split("-")[0])
         remaining = [p for p in people if p not in res.assigned]
         if pid in remaining:  # could not place at all
             remaining.remove(pid)
             res.conflicts.append(f"{people[pid].display}: could not be placed")
+    if not dry_run and res.conflicts:
+        import yaml
+        d = store.ws.research / "conflicts"
+        d.mkdir(parents=True, exist_ok=True)
+        stamp = _dt.datetime.now().strftime("%Y%m%dT%H%M%S")
+        name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(provenance.get("file") or provenance.get("importer")))
+        (d / f"{stamp}-{name}.yaml").write_text(yaml.safe_dump(
+            {"provenance": provenance, "conflicts": res.conflicts}, sort_keys=False, allow_unicode=True))
     if not dry_run:
         store.ws.log("place", provenance=provenance, created=len(res.created),
                      merged=len(set(res.merged)), conflicts=res.conflicts[:200],

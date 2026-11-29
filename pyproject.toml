@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-genetics = ["yhaplo>=2"]
+genetics = ["yhaplo @ git+https://github.com/23andMe/yhaplo.git"]
 dev = ["pytest>=8"]
 
 [project.scripts]

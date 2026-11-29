@@ -1,0 +1,15 @@
+# research/leads/L-<NNNN>.yaml
+id: L-0001
+found: 2026-01-01
+where: "FTDNA <Surname> project, lineage group 4"
+url: https://example.org/project-page
+saved_copy: SRC-000200
+claim:
+  - {name: "<Immigrant>", born: "~1690", place: "<County>, <Country>"}
+  - {name: "<Son>", born: "~1725", place: "<County>, <Colony>"}
+rests_on: [Y-STR matches between descendants, 1740 will cited by the author]
+haplogroup: "<as reported>"
+connects_to: 0-MMMMMM            # candidate join point in our tree
+would_confirm: "<county> probate naming <son>'s children; or a Y test of a documented male-line cousin"
+status: open                     # open | hypothesis-root | joined | rejected
+notes: ""

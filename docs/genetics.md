@@ -28,8 +28,8 @@ ancsearch lineage y 0                     # show the paternal line with haplogro
 
 | Tool | Purpose | Install |
 |---|---|---|
-| [yhaplo](https://github.com/23andMe/yhaplo) | Y-DNA haplogroup from array genotypes (ISOGG-based tree) | `pip install 'ancsearch[genetics]'` |
-| [HaploGrep 3](https://github.com/genepi/haplogrep3) | mtDNA haplogroup (PhyloTree 17 / rCRS) | Download the release into `<workspace>/genetics/tools/` (Java 11+), or set `HAPLOGREP3_JAR` |
+| [yhaplo](https://github.com/23andMe/yhaplo) | Y-DNA haplogroup from array genotypes (ISOGG-based tree) | `pip install 'ancsearch[genetics]'` (installs from 23andMe's GitHub; not on PyPI) |
+| [HaploGrep 3](https://github.com/genepi/haplogrep3) | mtDNA haplogroup (PhyloTree 17.3 / rCRS by default) | Download the release into `<workspace>/genetics/tools/` (Java 11+), or set `HAPLOGREP3_JAR` |
 | [PLINK 2](https://www.cog-genomics.org/plink/2.0/), [KING](https://www.kingrelatedness.com/) | Kinship between local samples | planned |
 | [phasedibd](https://github.com/23andMe/phasedibd), [IBIS](https://github.com/williamslab/ibis) | IBD segments between local samples | planned |
 | bcftools / pysam | VCF conversion for other tools | planned |

@@ -34,7 +34,7 @@ consumer exports (GEDCOM, 23andMe, vCard, DNA) ──importers──► profiles
 | `genetics/` | `haplo` (yhaplo / HaploGrep 3 wrappers), `propagate` (line inference) |
 | `index.py` | SQLite FTS5 search cache |
 | `validate.py` | Grammar, references, chronology |
-| `maintenance.py` | Safe branch rename |
+| `maintenance.py` | Safe branch rename, duplicate merge, and branch graft |
 | `export/gedcom.py` | GEDCOM 5.5.1 export |
 | `web/` | Tree viewer (Cytoscape.js), profile view/edit, source viewer with highlights, search |
 | `cli.py` | `ancsearch` command (Typer) |

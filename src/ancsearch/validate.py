@@ -72,6 +72,8 @@ def run(store: Store) -> Report:
             r.errors.append(f"catalog {sid}: file {f} missing")
     # chronology ---------------------------------------------------------
     g = build(store)
+    for c in g.conflicts:
+        r.warnings.append(f"graph: {c}")
     for a, prof in g.nodes.items():
         by = prof.birth_year
         if prof.death_year and by and prof.death_year < by:

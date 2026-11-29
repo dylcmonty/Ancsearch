@@ -72,6 +72,7 @@ def init(path: Path = typer.Argument(..., help="Where to create the private work
 @imp.command("gedcom")
 def import_gedcom(file: Path, home: str = typer.Option(..., help="Home person: GEDCOM xref or name."),
                   address: str = typer.Option("0", help="Address for the home person."),
+                  merge_only: bool = typer.Option(False, help="Only enrich existing profiles; report the rest."),
                   dry_run: bool = False, ws: Optional[Path] = WS, as_json: bool = JSON):
     """Import a GEDCOM file, placing everyone relative to the home person."""
     from .importers.gedcom import GedcomImport, load_text
@@ -90,7 +91,8 @@ def import_gedcom(file: Path, home: str = typer.Option(..., help="Home person: G
         raise typer.Exit(1)
     people = gi.people()
     res = place(people, hits[0], address, store,
-                {"importer": "gedcom", "file": local.name, "sha256": sha256(local)}, dry_run=dry_run)
+                {"importer": "gedcom", "file": local.name, "sha256": sha256(local)}, dry_run=dry_run,
+                merge_only=merge_only)
     _out({"people": len(people), "created": len(res.created), "merged": len(set(res.merged)),
           "roots": res.roots, "conflicts": res.conflicts}, as_json)
 
@@ -98,6 +100,7 @@ def import_gedcom(file: Path, home: str = typer.Option(..., help="Home person: G
 @imp.command("23andme-tree")
 def import_ttam(file: Path, address: str = typer.Option(..., help="Address of the tree's 'you' person."),
                 keep_unnamed: bool = typer.Option(False, help="Keep unnamed placeholder nodes."),
+                merge_only: bool = typer.Option(False, help="Only enrich existing profiles; report the rest."),
                 dry_run: bool = False, ws: Optional[Path] = WS, as_json: bool = JSON):
     """Import a 23andMe family_tree.json, matching people already in the workspace."""
     from .importers import ttam_tree
@@ -108,7 +111,7 @@ def import_ttam(file: Path, address: str = typer.Option(..., help="Address of th
     people, start = ttam_tree.people(ttam_tree.load(local), None if dry_run else Catalog(store.ws),
                                      local.name, skip_unnamed_leaves=not keep_unnamed)
     res = place(people, start, address, store, {"importer": "23andme-tree", "file": local.name},
-                dry_run=dry_run)
+                dry_run=dry_run, merge_only=merge_only)
     _out({"people": len(people), "created": len(res.created), "merged": len(set(res.merged)),
           "roots": res.roots, "conflicts": res.conflicts}, as_json)
 
@@ -151,7 +154,11 @@ def import_genome(files: list[Path], profile: str = typer.Option(..., help="Prof
 def profiles_list(prefix: str = typer.Argument("", help="Only addresses under this branch."),
                   ws: Optional[Path] = WS, as_json: bool = JSON):
     store = _store(ws)
-    pre = Address.parse(prefix) if prefix else None
+    try:
+        pre = Address.parse(prefix) if prefix else None
+    except AddressError as e:
+        typer.secho(f"invalid address {prefix!r}: {e}", fg="red", err=True)
+        raise typer.Exit(2)
     rows = []
     for p in store.all():
         if pre and not p.address.startswith(pre):
@@ -371,6 +378,38 @@ def validate(ws: Optional[Path] = WS, as_json: bool = JSON, strict: bool = False
     _out({"errors": r.errors, "warnings": r.warnings}, as_json)
     if r.errors or (strict and r.warnings):
         raise typer.Exit(1)
+
+
+@app.command()
+def merge(src: str, dst: str, note: str = "",
+          drop_position: bool = typer.Option(False, help="Do not keep SRC as an alias (its position was wrong)."),
+          dry_run: bool = typer.Option(True, help="Show conflicts only."), ws: Optional[Path] = WS):
+    """Merge duplicate profile SRC into DST (SRC becomes an alias unless --drop-position)."""
+    store = _store(ws)
+    try:
+        notes = maintenance.merge(store, src, dst, note=note, keep_alias=not drop_position, dry_run=dry_run)
+    except (ValueError, AddressError) as e:
+        typer.secho(str(e), fg="red", err=True)
+        raise typer.Exit(1)
+    for n in notes:
+        typer.echo(f"conflict kept: {n}")
+    typer.echo("(dry run; pass --no-dry-run to apply)" if dry_run else f"merged {src} -> {dst}")
+
+
+@app.command()
+def graft(old: str, new: str, note: str = "",
+          dry_run: bool = typer.Option(True, help="Show the plan only."), ws: Optional[Path] = WS):
+    """Move a misplaced branch onto its correct position, merging where people already exist."""
+    store = _store(ws)
+    try:
+        plan = maintenance.graft(store, old, new, dry_run=dry_run, note=note)
+    except (ValueError, AddressError) as e:
+        typer.secho(str(e), fg="red", err=True)
+        raise typer.Exit(1)
+    for a, b, act in plan:
+        typer.echo(f"{act:5} {a} -> {b}")
+    if dry_run:
+        typer.echo("(dry run; pass --no-dry-run to apply)")
 
 
 @app.command()

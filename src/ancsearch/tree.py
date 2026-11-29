@@ -20,6 +20,7 @@ class Graph:
     children: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     partners: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
     aliases: dict[str, str] = field(default_factory=dict)
+    conflicts: list[str] = field(default_factory=list)
 
     def neighbors(self, a: str):
         for b in self.parents.get(a, ()):
@@ -89,8 +90,11 @@ def build(store: Store) -> Graph:
             s = g.aliases.get(c, c)
         return s
 
-    for a_str, prof in g.nodes.items():
-        a = prof.address
+    entries = [(a, p.address) for a, p in g.nodes.items()]
+    # an alias position also implies parents for the person it points at
+    entries += [(t, Address.parse(al)) for al, t in g.aliases.items() if t in g.nodes]
+    for a_str, a in entries:
+        prof = g.nodes[a_str]
         if a.last is not None and a.last.kind == "SP":
             other = res(a.prefix)
             if other in g.nodes:
@@ -108,18 +112,19 @@ def build(store: Store) -> Graph:
             g.partners[pa].add(pb)
             g.partners[pb].add(pa)
         # roles
+        roles: list[tuple[str, str]] = []
         if a.parent_roles_known():
-            if pa in g.nodes:
-                g.father[a_str] = pa
-            if pb in g.nodes:
-                g.mother[a_str] = pb
+            roles = [(pa, "father"), (pb, "mother")]
         else:
-            for x in present:
-                sx = g.nodes[x].sex
-                if sx == "M":
-                    g.father[a_str] = x
-                elif sx == "F":
-                    g.mother[a_str] = x
+            roles = [(x, {"M": "father", "F": "mother"}.get(g.nodes[x].sex, "")) for x in present]
+        for x, role in roles:
+            if x not in g.nodes or not role:
+                continue
+            table = g.father if role == "father" else g.mother
+            if a_str in table and table[a_str] != x:
+                g.conflicts.append(f"{a_str}: two {role}s ({table[a_str]} via filename, {x} via {a})")
+                continue
+            table[a_str] = x
     return g
 
 

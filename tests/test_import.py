@@ -115,3 +115,49 @@ def test_propagation(imported):
     assert store.load("0-M").data["genetics"]["haplogroups"]["y"]["status"] == "observed"
     mt = record(store, "0-F", "mt", {"value": "H1"}, "DNA-000002")
     assert set(mt) == {"0-F", "0", "0-MK0-1"}
+
+
+def test_merge_only_does_not_create(imported, ttam_file):
+    from ancsearch.importers import ttam_tree
+    from ancsearch.place import place
+    store, _ = imported
+    before = set(map(str, store.addresses()))
+    people, start = ttam_tree.people(ttam_tree.load(ttam_file), None, "tree.json")
+    res = place(people, start, "0-M", store, {"importer": "t"}, merge_only=True)
+    assert set(map(str, store.addresses())) == before
+    assert any("Henry" in c and "not found" in c for c in res.conflicts)
+
+
+def test_given_name_variants():
+    from ancsearch.place import given_eq
+    assert given_eq("marta", "martha") and given_eq("kathy", "kathleen") and given_eq("tom", "thomas") is False
+
+
+def test_child_reached_from_partner_side(store):
+    from ancsearch.place import Person, place
+    people = {
+        "a": Person("a", given="Avery", surname="Example", sex="M"),
+        "b": Person("b", given="Bea", surname="Other", sex="F", partners=["a"]),
+        "c": Person("c", given="Cal", surname="Example", sex="M", mother="b"),   # father link missing
+    }
+    people["c"].father = "a"
+    people["a"].partners = ["b"]
+    # start from the partner so the child is reached through her first
+    res = place(people, "b", "0", store, {"importer": "t"})
+    assert res.assigned["a"] == "0-S1"
+    assert res.assigned["c"] == "0-1"            # child of 0 with S1 (default union)
+    store2 = store
+    from ancsearch.tree import build
+    g = build(store2)
+    assert g.parents["0-1"] == {"0", "0-S1"}
+
+
+def test_vcard_married_name_and_typo(imported, tmp_path):
+    from ancsearch.importers import vcard
+    store, _ = imported
+    f = tmp_path / "m.vcf"
+    f.write_text("\n".join(["BEGIN:VCARD", "N:Example;Mary;;;", "FN:Mary Example", "END:VCARD",
+                            "BEGIN:VCARD", "N:Examplle;William;;;", "BDAY:1930-01-01", "END:VCARD",
+                            "BEGIN:VCARD", "N:Married;Ruth;;;", "X-MAIDENNAME:Older", "BDAY:1604-05-06", "END:VCARD", ""]))
+    res = vcard.apply(store, vcard.load(f), "m.vcf")
+    assert sorted(res["matched"]) == ["0-F", "0-MF", "0-MM"]

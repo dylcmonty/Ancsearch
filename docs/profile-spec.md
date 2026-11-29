@@ -47,6 +47,7 @@ research:
   questions: [Which parish holds the 1861 baptism?]
   conflicts: [birth year 1860 vs 1861 (23andme-tree)]
   hypotheses: [Possibly the Thomas Example in the 1870 census of Example County]
+  searched: [1870 and 1880 census of Example County, county marriage index 1855-1865]
 metadata:
   created: '2026-11-29'
   updated: '2026-11-29'
