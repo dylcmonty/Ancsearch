@@ -1,0 +1,28 @@
+uid: P-3ddf2e62
+identity:
+  name:
+    given: Alex
+    surname: Example
+  alt_names: []
+  sex: M
+  living: true
+vitals:
+  birth:
+    date: 3 MAR 1990
+    place: Springfield, Example County
+events: []
+genetics: {}
+biography: ''
+sources: []
+research:
+  status: provisional
+  questions: []
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I1@'

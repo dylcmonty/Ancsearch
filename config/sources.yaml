@@ -1,0 +1,216 @@
+# Ancsearch source registry.
+#
+# access:  api | bulk | manual | search-only
+# ai_use:  allowed | restricted | prohibited | unverified
+#   - "restricted"/"prohibited": automated or AI-driven collection is limited by the
+#     provider's terms; work only from records a human downloaded or exported.
+#   - "unverified": read the terms page before automating anything.
+# terms_checked: date someone last read the provider's terms (null = not yet).
+# Agents: never automate a source unless access is api/bulk AND ai_use is allowed
+# AND terms_checked is set.  Everything else is a manual, human-in-the-loop source.
+
+version: 1
+sources:
+
+  # ---------------- Tier 1: programmatic historical sources --------------------
+  - id: nara
+    name: U.S. National Archives Catalog
+    url: https://www.archives.gov/research/catalog/help/api
+    tier: 1
+    coverage: {region: US, period: 1700-present}
+    records: [military, immigration, naturalization, federal, land]
+    access: api
+    auth: api key (NARA_API_KEY)
+    ai_use: unverified
+    terms_checked: null
+  - id: census-1950
+    name: 1950 U.S. Census (NARA)
+    url: https://www.archives.gov/developer/1950-census
+    tier: 1
+    coverage: {region: US, period: "1950"}
+    records: [census]
+    access: bulk
+    ai_use: unverified
+    terms_checked: null
+  - id: loc
+    name: Library of Congress APIs
+    url: https://www.loc.gov/apis/
+    tier: 1
+    coverage: {region: US, period: 1600-present}
+    records: [books, manuscripts, maps, photographs]
+    access: api
+    ai_use: unverified
+    terms_checked: null
+  - id: chronicling-america
+    name: Chronicling America (LOC historic newspapers)
+    url: https://www.loc.gov/collections/chronicling-america/
+    tier: 1
+    coverage: {region: US, period: 1756-1963}
+    records: [newspaper, obituary]
+    access: api
+    notes: OCR text and page images; bulk OCR available
+    ai_use: unverified
+    terms_checked: null
+  - id: open-archives
+    name: Open Archives (openarchieven.nl)
+    url: https://www.openarchieven.nl/api/docs/?lang=en
+    tier: 1
+    coverage: {region: NL/BE/DE/FR/ZA, period: 1600-1950}
+    records: [vital-record, church-record, notarial, population-register]
+    access: api
+    notes: person-level indexes; bulk data and an MCP server are advertised
+    ai_use: unverified
+    terms_checked: null
+  - id: uk-tna
+    name: UK National Archives Discovery API
+    url: https://discovery.nationalarchives.gov.uk/API
+    tier: 1
+    coverage: {region: UK, period: 1000-present}
+    records: [catalogue descriptions]
+    access: api
+    notes: searches catalogue descriptions, mostly not names inside documents
+    ai_use: unverified
+    terms_checked: null
+  - id: europeana
+    name: Europeana
+    url: https://pro.europeana.eu/page/apis
+    tier: 1
+    coverage: {region: EU, period: 1500-present}
+    records: [archival, photographs, books]
+    access: api
+    auth: api key (EUROPEANA_API_KEY)
+    ai_use: unverified
+    terms_checked: null
+  - id: dpla
+    name: Digital Public Library of America
+    url: https://pro.dp.la/developers
+    tier: 1
+    coverage: {region: US}
+    records: [archival, photographs, books]
+    access: api
+    auth: api key (DPLA_API_KEY)
+    ai_use: unverified
+    terms_checked: null
+  - id: riksarkivet
+    name: Riksarkivet (Swedish National Archives)
+    url: https://data.riksarkivet.se/
+    tier: 1
+    coverage: {region: SE, period: 1600-present}
+    records: [church-record, census, tax]
+    access: api
+    ai_use: unverified
+    terms_checked: null
+  - id: internet-archive
+    name: Internet Archive
+    url: https://archive.org/developers/
+    tier: 1
+    coverage: {region: global}
+    records: [book, county-history, directory, family-history]
+    access: api
+    notes: many digitised county histories and published genealogies
+    ai_use: unverified
+    terms_checked: null
+  - id: reclaim-the-records
+    name: Reclaim the Records
+    url: https://www.reclaimtherecords.org/
+    tier: 1
+    coverage: {region: US}
+    records: [vital-record indexes]
+    access: bulk
+    ai_use: unverified
+    terms_checked: null
+  - id: wikidata
+    name: Wikidata
+    url: https://www.wikidata.org/
+    tier: 1
+    coverage: {region: global}
+    records: [notable people, places]
+    access: api
+    notes: SPARQL; CC0 data
+    ai_use: allowed
+    terms_checked: null
+  - id: wikitree
+    name: WikiTree API
+    url: https://github.com/wikitree/wikitree-api
+    tier: 1
+    coverage: {region: global}
+    records: [family-tree, dna-project]
+    access: api
+    notes: read-only; collaborative one-world tree; profiles cite sources. Treat as imported-tree evidence.
+    ai_use: unverified
+    terms_checked: null
+  - id: geonames
+    name: GeoNames
+    url: https://www.geonames.org/
+    tier: 1
+    coverage: {region: global}
+    records: [gazetteer]
+    access: api
+    auth: username (GEONAMES_USERNAME)
+    ai_use: allowed
+    terms_checked: null
+  - id: usgs-gnis
+    name: USGS GNIS
+    url: https://www.usgs.gov/us-board-on-geographic-names
+    tier: 1
+    coverage: {region: US}
+    records: [gazetteer]
+    access: bulk
+    ai_use: allowed
+    terms_checked: null
+  - id: blm-glo
+    name: BLM General Land Office Records
+    url: https://glorecords.blm.gov/
+    tier: 1
+    coverage: {region: US public-land states, period: 1788-1960s}
+    records: [land]
+    access: search-only
+    ai_use: unverified
+    terms_checked: null
+
+  # ---------------- Tier 2: valuable, manual or terms to verify ----------------
+  - {id: censusapi, name: CensusAPI (open historical census index), url: "https://censusapi.org/", tier: 2, records: [census], access: api, ai_use: unverified, terms_checked: null}
+  - {id: ipums, name: IPUMS USA, url: "https://usa.ipums.org/", tier: 2, records: [census microdata], access: bulk, notes: "named full-count data needs a separate agreement", ai_use: restricted, terms_checked: null}
+  - {id: hathitrust, name: HathiTrust, url: "https://www.hathitrust.org/", tier: 2, records: [book], access: search-only, ai_use: unverified, terms_checked: null}
+  - {id: google-books, name: Google Books API, url: "https://developers.google.com/books", tier: 2, records: [book], access: api, ai_use: unverified, terms_checked: null}
+  - {id: ellis-island, name: Statue of Liberty-Ellis Island passenger search, url: "https://www.statueofliberty.org/discover/passenger-ship-search/", tier: 2, records: [immigration], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: findagrave, name: Find a Grave, url: "https://www.findagrave.com/", tier: 2, records: [cemetery], access: manual, notes: "no automated collection; save memorial pages manually", ai_use: restricted, terms_checked: null}
+  - {id: billiongraves, name: BillionGraves, url: "https://billiongraves.com/", tier: 2, records: [cemetery], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: genuki, name: GENUKI, url: "https://www.genuki.org.uk/", tier: 2, records: [guides, parish lists], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: irishgenealogy, name: IrishGenealogy.ie, url: "https://www.irishgenealogy.ie/", tier: 2, records: [civil, church-record], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: scotlandspeople, name: ScotlandsPeople, url: "https://www.scotlandspeople.gov.uk/", tier: 2, records: [vital-record, census, church-record], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: jewishgen, name: JewishGen, url: "https://www.jewishgen.org/", tier: 2, records: [vital-record, burial, yizkor], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: usgenweb, name: USGenWeb / county GenWeb sites, url: "http://www.usgenweb.org/", tier: 2, records: [transcriptions, queries, county guides], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: state-archives, name: State archives and vital-records offices, tier: 2, records: [vital-record, probate, court], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: county-records, name: County courthouses (deeds, wills, court), tier: 2, records: [land, probate, court], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: church-archives, name: Diocesan and denominational archives, tier: 2, records: [church-record], access: manual, ai_use: unverified, terms_checked: null}
+
+  # ---------------- Tier 3: commercial platforms (manual exports only) ---------
+  - {id: ancestry, name: Ancestry, url: "https://www.ancestry.com/", tier: 3, records: [all], access: manual, notes: "terms restrict automated collection; use your own GEDCOM export and manually saved records", ai_use: restricted, terms_checked: null}
+  - {id: familysearch, name: FamilySearch, url: "https://www.familysearch.org/", tier: 3, records: [all], access: manual, notes: "developer API exists but restricts use of content with AI; search and save manually", ai_use: restricted, terms_checked: null}
+  - {id: myheritage, name: MyHeritage, url: "https://www.myheritage.com/", tier: 3, records: [all], access: manual, notes: "external AI agents prohibited; own export only", ai_use: prohibited, terms_checked: null}
+  - {id: fold3, name: Fold3, url: "https://www.fold3.com/", tier: 3, records: [military], access: manual, ai_use: restricted, terms_checked: null}
+  - {id: newspapers-com, name: Newspapers.com, url: "https://www.newspapers.com/", tier: 3, records: [newspaper], access: manual, ai_use: restricted, terms_checked: null}
+  - {id: 23andme, name: 23andMe, url: "https://www.23andme.com/", tier: 3, records: [dna, family-tree], access: manual, notes: "download raw data, tree, DNA Relatives from account settings", ai_use: restricted, terms_checked: null}
+  - {id: gedmatch, name: GEDmatch, url: "https://www.gedmatch.com/", tier: 3, records: [dna-matches], access: manual, notes: "upload only with the tested person's explicit consent", ai_use: unverified, terms_checked: null}
+  - {id: ftdna, name: FamilyTreeDNA, url: "https://www.familytreedna.com/", tier: 3, records: [dna-matches, y-dna, mtdna], access: manual, ai_use: unverified, terms_checked: null}
+
+# ---------------- Genetic references and haplogroup communities ----------------
+genetic:
+  - {id: isogg-tree, name: ISOGG Y-DNA Haplogroup Tree, url: "https://isogg.org/tree/", kind: y-reference, access: manual}
+  - {id: isogg-wiki, name: ISOGG Wiki, url: "https://isogg.org/wiki/", kind: methodology, access: manual}
+  - {id: yfull-ytree, name: YFull YTree, url: "https://www.yfull.com/tree/", kind: y-reference, notes: "branch ages (TMRCA), tester origins", access: manual}
+  - {id: yfull-mtree, name: YFull MTree, url: "https://www.yfull.com/mtree/", kind: mt-reference, access: manual}
+  - {id: ftdna-discover, name: FamilyTreeDNA Discover, url: "https://discover.familytreedna.com/", kind: y-mt-reference, notes: "haplogroup ages, migration, notable and ancient connections", access: manual}
+  - {id: ftdna-projects, name: FamilyTreeDNA group projects, url: "https://www.familytreedna.com/group-project", kind: community, notes: "surname, haplogroup and geographic projects; public Y-STR/SNP result tables and administrators who know the lines", access: manual}
+  - {id: theytree, name: TheYtree, url: "https://www.theytree.com/", kind: y-reference, access: manual}
+  - {id: ybrowse, name: YBrowse, url: "https://ybrowse.org/", kind: y-snp-annotation, access: bulk}
+  - {id: phylotree, name: PhyloTree / HaploGrep trees, url: "https://genepi.github.io/haplogrep-trees/", kind: mt-reference, access: bulk}
+  - {id: dbsnp, name: NCBI dbSNP, url: "https://www.ncbi.nlm.nih.gov/snp/", kind: variant-reference, access: api}
+  - {id: ensembl, name: Ensembl, url: "https://www.ensembl.org/", kind: genome-reference, access: api}
+  - {id: 1000genomes, name: 1000 Genomes, url: "https://www.internationalgenome.org/", kind: population-reference, access: bulk}
+  - {id: aadr, name: Allen Ancient DNA Resource, url: "https://doi.org/10.7910/DVN/FFIDCW", kind: ancient-dna, notes: "population context only; does not identify named ancestors", access: bulk}
+  - {id: wikitree-dna, name: WikiTree DNA and surname projects, url: "https://www.wikitree.com/wiki/Project:DNA", kind: community, access: manual}
+  - {id: reddit-genealogy, name: "Reddit genealogy communities (r/Genealogy, r/23andme, r/AncestryDNA)", url: "https://www.reddit.com/r/Genealogy/", kind: community, notes: "ask without living people's details", access: manual}
+  - {id: rootsweb-boards, name: RootsWeb / Genealogy.com archived message boards and mailing lists, url: "https://www.rootsweb.com/", kind: community-archive, notes: "decades of surname and county queries; search via web search", access: manual}
+  - {id: dna-painter, name: DNA Painter, url: "https://dnapainter.com/", kind: tool, notes: "chromosome mapping, Shared cM Project tool", access: manual}

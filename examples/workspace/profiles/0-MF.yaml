@@ -1,0 +1,46 @@
+uid: P-af4ac0e0
+identity:
+  name:
+    given: Ruth
+    surname: Older
+  alt_names: []
+  sex: F
+  living: false
+vitals:
+  birth:
+    date: '1932'
+  death:
+    date: '2010'
+events:
+- type: census
+  date: '1950'
+  place: Example Township
+  sources:
+  - SRC-000003
+genetics: {}
+biography: ''
+sources:
+- id: SRC-000003
+  page: Sheet 7
+  entry: line 22
+  bbox:
+  - 20
+  - 136
+  - 860
+  - 44
+  record_date: '1950-04-01'
+  transcription: Ruth Example, Wife, 18
+  evidence: marriage before 1950
+  status: reviewed
+research:
+  status: provisional
+  questions: []
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I6@'

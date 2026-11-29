@@ -1,0 +1,27 @@
+uid: P-58c89346
+identity:
+  name:
+    given: Beth
+    surname: Example
+  alt_names: []
+  sex: F
+  living: true
+vitals:
+  birth:
+    date: '1993'
+events: []
+genetics: {}
+biography: ''
+sources: []
+research:
+  status: provisional
+  questions: []
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I4@'

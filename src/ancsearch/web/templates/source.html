@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ sid }} · Ancsearch{% endblock %}
+{% block body %}
+<section class="card">
+  <h1>{{ sid }} <small>{{ e.title }}</small></h1>
+  <p class="muted">{{ e.type }} · {{ e.evidence_class }}{% if e.repository %} · {{ e.repository }}{% endif %}
+    {% if e.url %} · <a href="{{ e.url }}" target="_blank" rel="noopener">original</a>{% endif %}</p>
+  {% if e.file %}
+    {% if e.file.endswith('.pdf') %}
+      <embed src="{{ url_for('source_file', src_id=sid) }}" type="application/pdf" width="100%" height="800">
+    {% else %}
+      <div class="viewer">
+        <img id="doc" src="{{ url_for('source_file', src_id=sid) }}" alt="{{ e.title }}">
+        <svg id="hl"></svg>
+      </div>
+      {% if bbox %}<p class="muted">Highlighted entry for <code>{{ who }}</code> (bbox {{ bbox }})</p>{% endif %}
+      <script>
+      const img = document.getElementById('doc'), svg = document.getElementById('hl');
+      const bbox = {{ (bbox or '')|tojson }};
+      function draw(){
+        if(!bbox) return;
+        const [x,y,w,h] = bbox.split(',').map(Number);
+        svg.setAttribute('viewBox', `0 0 ${img.naturalWidth} ${img.naturalHeight}`);
+        svg.innerHTML = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="rgba(234,179,8,.35)" stroke="#ca8a04" stroke-width="3"/>`;
+      }
+      img.complete ? draw() : img.addEventListener('load', draw);
+      </script>
+    {% endif %}
+  {% else %}
+    <p class="muted">No local copy stored yet. Save the document into the workspace and attach it to {{ sid }}.</p>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>Cited by</h2>
+  <table>{% for a, name, c in cites %}
+    <tr><td><a href="{{ url_for('profile', address=a) }}">{{ name }}</a> <code>{{ a }}</code></td>
+      <td>{{ c.page or '' }} {{ c.entry or '' }}</td><td>{{ c.evidence or '' }}</td>
+      <td>{% if c.bbox %}<a href="{{ url_for('source', src_id=sid, bbox=c.bbox|join(','), who=a) }}">highlight</a>{% endif %}</td></tr>
+  {% endfor %}</table>
+</section>
+{% endblock %}

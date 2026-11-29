@@ -1,0 +1,39 @@
+uid: P-5ebfbf2c
+identity:
+  name:
+    given: Thomas Lee
+    surname: Example
+  alt_names: []
+  sex: M
+  living: true
+vitals:
+  birth:
+    date: '1960'
+    sources:
+    - SRC-000001
+events:
+- type: occupation
+  value: Carpenter
+- type: marriage
+  date: '1988'
+  value: with Mary Sample
+genetics: {}
+biography: ''
+sources:
+- id: SRC-000001
+  url: https://www.ancestry.com/discoveryui-content/view/12345:6224
+  page: Sheet 4, line 12
+  evidence: birth
+  status: unreviewed
+research:
+  status: provisional
+  questions: []
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I2@'

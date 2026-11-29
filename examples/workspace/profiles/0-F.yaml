@@ -1,0 +1,33 @@
+uid: P-df79a7e1
+identity:
+  name:
+    given: Mary
+    surname: Sample
+  alt_names:
+  - given: Mary
+    surname: Example
+    type: married
+  sex: F
+  living: true
+vitals:
+  birth:
+    date: '1962'
+events:
+- type: marriage
+  date: '1988'
+  value: with Thomas Lee Example
+genetics: {}
+biography: ''
+sources: []
+research:
+  status: provisional
+  questions: []
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I3@'

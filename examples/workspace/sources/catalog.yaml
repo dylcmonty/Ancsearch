@@ -1,0 +1,25 @@
+SRC-000001:
+  added: '2026-11-29'
+  author: Example Archive
+  evidence_class: documentary
+  gedcom_file: example-family
+  gedcom_ref: '@S1@'
+  title: 1950 United States Federal Census
+  type: census
+SRC-000002:
+  added: '2026-11-29'
+  evidence_class: imported-tree
+  gedcom_file: example-family
+  gedcom_ref: '@S2@'
+  title: Example Public Member Trees
+  type: family-tree
+SRC-000003:
+  added: '2026-11-29'
+  evidence_class: documentary
+  file: sources/SRC-000003.svg
+  original_name: census.svg
+  repository: Example National Archive
+  sha256: 8999ca097ade2953c1a3ce160cc33bee216bb9ff8c3ca07a739b85d1ff0442b2
+  title: 1950 census page, Example Township (synthetic)
+  type: census
+  url: https://example.invalid/census/1950/123

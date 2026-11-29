@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Search · Ancsearch{% endblock %}
+{% block body %}
+<section class="card">
+  <h1>Search <small>{{ q }}</small></h1>
+  <form method="post" action="{{ url_for('reindex') }}" onsubmit="fetch(this.action,{method:'POST'}).then(()=>location.reload());return false;">
+    <button>Rebuild index</button></form>
+  <table>
+  {% for r in rows %}
+    <tr><td><a href="{{ url_for('profile', address=r.address) }}">{{ r.name }}</a></td><td><code>{{ r.address }}</code></td>
+      <td>{{ r.birth_year or '' }}–{{ r.death_year or '' }}</td><td class="muted">{{ r.hit }}</td></tr>
+  {% else %}<tr><td class="muted">{% if q %}no matches{% else %}type a query above{% endif %}</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

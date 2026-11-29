@@ -1,0 +1,27 @@
+uid: P-ad571f86
+identity:
+  name:
+    given: Dan
+    surname: Example
+  alt_names: []
+  sex: M
+  living: true
+vitals:
+  birth:
+    date: '2001'
+events: []
+genetics: {}
+biography: ''
+sources: []
+research:
+  status: provisional
+  questions: []
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I11@'

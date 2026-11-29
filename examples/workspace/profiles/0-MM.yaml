@@ -1,0 +1,51 @@
+uid: P-676ea6cc
+identity:
+  name:
+    given: William
+    surname: Example
+  alt_names: []
+  sex: M
+  living: false
+vitals:
+  birth:
+    date: '1930'
+  death:
+    date: '2000'
+    sources:
+    - SRC-000002
+events:
+- type: census
+  date: '1950'
+  place: Example Township
+  sources:
+  - SRC-000003
+genetics: {}
+biography: ''
+sources:
+- id: SRC-000002
+  evidence: death
+  status: unreviewed
+- id: SRC-000003
+  page: Sheet 7
+  entry: line 21
+  bbox:
+  - 20
+  - 92
+  - 860
+  - 44
+  record_date: '1950-04-01'
+  transcription: William Example, Head, 20, Farm laborer
+  evidence: residence 1950; age implies birth c.1930
+  status: reviewed
+research:
+  status: provisional
+  questions: []
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I5@'

@@ -1,0 +1,173 @@
+"""Local family-tree viewer/editor (Flask).  Binds to 127.0.0.1 by default."""
+from __future__ import annotations
+
+import yaml
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
+
+from .. import index as index_mod
+from ..paths import Address, AddressError
+from ..profiles import ProfileError, Store, blank, dump
+from ..sources import Catalog
+from ..tree import build, generation_layout
+
+
+def create_app(store: Store) -> Flask:
+    app = Flask(__name__)
+    app.config["store"] = store
+
+    def graph():
+        return build(store)
+
+    @app.context_processor
+    def _ctx():
+        return {"ws_name": store.ws.root.name}
+
+    @app.route("/")
+    def home():
+        return render_template("tree.html", focus=request.args.get("focus", "0"))
+
+    @app.route("/api/graph")
+    def api_graph():
+        g = graph()
+        pos = generation_layout(g)
+        nodes, edges = [], []
+        for a, p in g.nodes.items():
+            hg = (p.data.get("genetics") or {}).get("haplogroups") or {}
+            nodes.append({"data": {
+                "id": a, "label": f"{p.name}\n{p.lifespan()}\n{a}", "sex": p.sex,
+                "status": p.status, "dna": bool((p.data.get("genetics") or {}).get("samples")),
+                "y": (hg.get("y") or {}).get("value"), "mt": (hg.get("mt") or {}).get("value"),
+            }, "position": {"x": pos[a][0], "y": pos[a][1]}})
+        for c, ps in g.parents.items():
+            for par in ps:
+                edges.append({"data": {"id": f"{par}>{c}", "source": par, "target": c, "kind": "parent"}})
+        seen = set()
+        for a, ps in g.partners.items():
+            for b in ps:
+                k = tuple(sorted((a, b)))
+                if k not in seen:
+                    seen.add(k)
+                    edges.append({"data": {"id": f"{k[0]}={k[1]}", "source": k[0], "target": k[1],
+                                           "kind": "partner"}})
+        for a, t in g.aliases.items():
+            edges.append({"data": {"id": f"alias:{a}", "source": t, "target": t, "kind": "alias",
+                                   "label": a}})
+        return jsonify({"elements": {"nodes": nodes, "edges": [e for e in edges if e["data"]["kind"] != "alias"]},
+                        "aliases": g.aliases})
+
+    @app.route("/p/<address>")
+    def profile(address):
+        canonical = store.resolve(address)
+        if canonical != address:
+            return redirect(url_for("profile", address=canonical))
+        try:
+            p = store.load(address)
+        except ProfileError:
+            abort(404)
+        g = graph()
+        cat = Catalog(store.ws).data
+        rel = {
+            "father": g.father.get(address), "mother": g.mother.get(address),
+            "parents": sorted(g.parents.get(address, ())),
+            "partners": sorted(g.partners.get(address, ())),
+            "children": sorted(g.children.get(address, ())),
+            "siblings": sorted(g.siblings(address)),
+        }
+        names = {a: g.nodes[a].name for a in g.nodes}
+        events = sorted(p.data.get("events") or [], key=lambda e: str(e.get("date") or ""))
+        return render_template("profile.html", p=p, rel=rel, names=names, cat=cat, events=events,
+                               describe=p.address.describe(), yaml_text=dump(p.data))
+
+    @app.route("/p/<address>/edit", methods=["GET", "POST"])
+    def edit(address):
+        try:
+            p = store.load(address)
+        except ProfileError:
+            abort(404)
+        error = None
+        text = dump(p.data)
+        if request.method == "POST":
+            text = request.form.get("yaml", "")
+            try:
+                data = yaml.safe_load(text)
+                store.save(address, data)
+                store.ws.log("web.edit", address=address)
+                return redirect(url_for("profile", address=address))
+            except (yaml.YAMLError, ProfileError) as e:
+                error = str(e)
+        return render_template("edit.html", p=p, text=text, error=error)
+
+    @app.route("/p/<address>/add/<relation>", methods=["POST"])
+    def add_relative(address, relation):
+        a = Address.parse(store.resolve(address))
+        g = graph()
+        used = set(g.nodes) | set(g.aliases)
+
+        def free(make):
+            n = 1
+            while str(make(n)) in used:
+                n += 1
+            return make(n)
+
+        if relation in ("father", "mother"):
+            pair = a.parents()
+            if a.parent_roles_known():
+                new = pair[0] if relation == "father" else pair[1]
+            else:  # child of a collateral person: the missing parent is the partner slot
+                new = next((x for x in pair if str(x) not in used), pair[1])
+        elif relation == "partner":
+            new = free(lambda k: a.partner(k))
+        elif relation == "child":
+            new = free(lambda n: a.child(n))
+        elif relation == "sibling":
+            new = free(lambda n: a.sibling(n))
+        else:
+            abort(400)
+        new_s = str(new)
+        if new_s in used:
+            return redirect(url_for("profile", address=new_s))
+        sex = {"father": "M", "mother": "F"}.get(relation, "U")
+        store.save(new_s, blank(sex=sex), backup=False)
+        store.ws.log("web.add", relation=relation, of=str(a), address=new_s)
+        return redirect(url_for("edit", address=new_s))
+
+    @app.route("/search")
+    def search():
+        q = request.args.get("q", "").strip()
+        rows = index_mod.search(store, q) if q else []
+        return render_template("search.html", q=q, rows=rows)
+
+    @app.route("/api/reindex", methods=["POST"])
+    def reindex():
+        return jsonify({"profiles": index_mod.rebuild(store)})
+
+    @app.route("/source/<src_id>")
+    def source(src_id):
+        cat = Catalog(store.ws).data
+        entry = cat.get(src_id)
+        if not entry:
+            abort(404)
+        bbox = request.args.get("bbox")
+        who = request.args.get("who")
+        cites = []
+        for p in store.all():
+            for c in p.data.get("sources") or []:
+                if c.get("id") == src_id:
+                    cites.append((str(p.address), p.name, c))
+        return render_template("source.html", sid=src_id, e=entry, bbox=bbox, who=who, cites=cites)
+
+    @app.route("/source/<src_id>/file")
+    def source_file(src_id):
+        entry = Catalog(store.ws).data.get(src_id)
+        if not entry or not entry.get("file"):
+            abort(404)
+        path = (store.ws.root / entry["file"]).resolve()
+        if store.ws.sources.resolve() not in path.parents:
+            abort(403)
+        return send_file(path)
+
+    @app.errorhandler(AddressError)
+    def bad_address(e):
+        return (f"invalid address: {e}", 400)
+
+    return app

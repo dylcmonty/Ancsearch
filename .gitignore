@@ -1,0 +1,41 @@
+# ---- private data: NEVER commit -------------------------------------------
+# Real research data lives in a workspace OUTSIDE this repository.
+/workspace/
+/workspaces/
+/raw/
+/private/
+genealogy-workspace/
+*.ged
+*.gedcom
+*.vcf
+*.zip
+*.gz
+*.bcf
+*.vcf.gz
+*.bam
+*.cram
+genome_*.txt
+phased_*
+*imputed*
+*ancestry_composition*
+*family_tree*.json
+*.hsd
+*.sqlite
+*.sqlite3
+*.db
+.env
+.env.*
+!.env.example
+
+# ---- python / tooling -----------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+.DS_Store
+__MACOSX/

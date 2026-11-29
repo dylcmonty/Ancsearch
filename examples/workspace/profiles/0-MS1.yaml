@@ -1,0 +1,27 @@
+uid: P-1bc60150
+identity:
+  name:
+    given: Nora
+    surname: Second
+  alt_names: []
+  sex: F
+  living: true
+vitals:
+  birth:
+    date: '1970'
+events: []
+genetics: {}
+biography: ''
+sources: []
+research:
+  status: provisional
+  questions: []
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I10@'

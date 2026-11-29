@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Ancsearch privacy guard: blocks commits that look like private genealogical data.
+# Install with: scripts/install-hooks.sh
+set -euo pipefail
+
+DENYLIST="${ANCSEARCH_DENYLIST:-$HOME/.config/ancsearch/denylist.txt}"
+MAX_BYTES=$((1024 * 1024))
+fail=0
+
+block_ext='\.(ged|gedcom|vcf|zip|gz|bcf|bam|cram|hsd|sqlite3?|db)$'
+block_name='(^|/)(genome_[^/]*\.txt|phased_[^/]*|[^/]*imputed[^/]*|[^/]*ancestry_composition[^/]*|[^/]*family_tree[^/]*\.json|\.env)$'
+block_content='^(rs[0-9]+|i[0-9]+)[[:space:]]+([0-9]{1,2}|X|Y|MT)[[:space:]]+[0-9]+|^0 HEAD|^0 @[^@]+@ INDI|^BEGIN:VCARD'
+
+while IFS= read -r -d '' f; do
+  [ -f "$f" ] || continue
+  if [[ "$f" =~ $block_ext ]] || [[ "$f" =~ $block_name ]]; then
+    echo "privacy-guard: refusing private-looking file: $f"; fail=1; continue
+  fi
+  size=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
+  if [ "$size" -gt "$MAX_BYTES" ]; then
+    echo "privacy-guard: file over 1 MB: $f"; fail=1; continue
+  fi
+  if git show ":$f" | grep -En -m3 "$block_content" >/dev/null 2>&1; then
+    echo "privacy-guard: $f contains genotype/GEDCOM/vCard data:"
+    git show ":$f" | grep -En -m3 "$block_content" | cut -c1-80
+    fail=1
+  fi
+  if [ -s "$DENYLIST" ]; then
+    hits=$(git show ":$f" | grep -Fiwn -f <(grep -v '^\s*#' "$DENYLIST" | sed '/^\s*$/d') | head -3 || true)
+    if [ -n "$hits" ]; then
+      echo "privacy-guard: $f contains a term from your private denylist ($DENYLIST)"; fail=1
+    fi
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "$fail" -ne 0 ]; then
+  echo "Commit blocked. Private research data belongs in your workspace, outside this repo."
+  exit 1
+fi

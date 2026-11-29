@@ -1,0 +1,6 @@
+ancsearch_workspace: 1
+created: 2026-01-01
+root_person: '0'
+privacy:
+  expose_raw_genomes_to_ai: false
+  living_people_in_exports: false

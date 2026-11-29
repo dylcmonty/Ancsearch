@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="260" viewBox="0 0 900 260">
+<rect width="900" height="260" fill="#f1e9d7"/>
+<text x="450" y="34" font-family="serif" font-size="22" text-anchor="middle" fill="#62543b">POPULATION SCHEDULE — 1950 (SYNTHETIC EXAMPLE)</text>
+<line x1="20" x2="880" y1="94" y2="94" stroke="#b5a58a"/>
+<text x="30" y="80" font-family="serif" font-size="18" fill="#62543b">No.</text>
+<text x="90" y="80" font-family="serif" font-size="18" fill="#62543b">Name</text>
+<text x="420" y="80" font-family="serif" font-size="18" fill="#62543b">Relation</text>
+<text x="560" y="80" font-family="serif" font-size="18" fill="#62543b">Age</text>
+<text x="640" y="80" font-family="serif" font-size="18" fill="#62543b">Occupation</text>
+<line x1="20" x2="880" y1="138" y2="138" stroke="#b5a58a"/>
+<text x="30" y="124" font-family="serif" font-size="18" fill="#62543b">21</text>
+<text x="90" y="124" font-family="serif" font-size="18" fill="#62543b">William Example</text>
+<text x="420" y="124" font-family="serif" font-size="18" fill="#62543b">Head</text>
+<text x="560" y="124" font-family="serif" font-size="18" fill="#62543b">20</text>
+<text x="640" y="124" font-family="serif" font-size="18" fill="#62543b">Farm laborer</text>
+<line x1="20" x2="880" y1="182" y2="182" stroke="#b5a58a"/>
+<text x="30" y="168" font-family="serif" font-size="18" fill="#62543b">22</text>
+<text x="90" y="168" font-family="serif" font-size="18" fill="#62543b">Ruth Example</text>
+<text x="420" y="168" font-family="serif" font-size="18" fill="#62543b">Wife</text>
+<text x="560" y="168" font-family="serif" font-size="18" fill="#62543b">18</text>
+<text x="640" y="168" font-family="serif" font-size="18" fill="#62543b"></text>
+<line x1="20" x2="880" y1="226" y2="226" stroke="#b5a58a"/>
+<text x="30" y="212" font-family="serif" font-size="18" fill="#62543b">23</text>
+<text x="90" y="212" font-family="serif" font-size="18" fill="#62543b">Ada Example</text>
+<text x="420" y="212" font-family="serif" font-size="18" fill="#62543b">Sister</text>
+<text x="560" y="212" font-family="serif" font-size="18" fill="#62543b">15</text>
+<text x="640" y="212" font-family="serif" font-size="18" fill="#62543b"></text>
+</svg>

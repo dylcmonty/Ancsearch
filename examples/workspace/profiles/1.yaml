@@ -1,0 +1,29 @@
+uid: P-b39126a4
+identity:
+  name:
+    given: Unconnected
+    surname: Person
+  alt_names: []
+  sex: M
+  living: false
+vitals:
+  birth:
+    date: '1700'
+events: []
+genetics: {}
+biography: ''
+sources: []
+research:
+  status: hypothesis
+  questions:
+  - Is this 1700 settler the paternal-line ancestor of 0-MM? Y-DNA of a male-line descendant would test
+    it.
+  conflicts: []
+  hypotheses: []
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from:
+  - importer: gedcom
+    file: example-family
+    ref: '@I12@'

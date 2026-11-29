@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }} · Ancsearch{% endblock %}
+{% macro link(a) -%}
+  {%- if a %}<a href="{{ url_for('profile', address=a) }}">{{ names.get(a, a) }}</a> <code>{{ a }}</code>{% else %}<span class="muted">unknown</span>{% endif -%}
+{%- endmacro %}
+{% block body %}
+{% set d = p.data %}
+<div class="profile">
+  <section class="card head">
+    <h1>{{ p.name }} <small>{{ p.lifespan() }}</small></h1>
+    <p><code>{{ p.address }}</code> · {{ describe }} · sex {{ p.sex }} ·
+      <span class="badge {{ p.status }}">{{ p.status }}</span>
+      {% if d.identity.living is sameas true %}<span class="badge living">living</span>{% endif %}</p>
+    <p class="actions">
+      <a class="btn" href="{{ url_for('edit', address=p.address|string) }}">Edit YAML</a>
+      <a class="btn" href="{{ url_for('home', focus=p.address|string) }}">Show in tree</a>
+      {% for r in ['father','mother','partner','child','sibling'] %}
+      <form method="post" action="{{ url_for('add_relative', address=p.address|string, relation=r) }}">
+        <button>+ {{ r }}</button></form>
+      {% endfor %}
+    </p>
+    {% if d.identity.alt_names %}<p class="muted">Also: {% for n in d.identity.alt_names %}{{ n.given }} {{ n.surname }}{% if n.type %} ({{ n.type }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Family <small>(derived from filenames)</small></h2>
+    <table>
+      <tr><th>Father</th><td>{{ link(rel.father) }}</td></tr>
+      <tr><th>Mother</th><td>{{ link(rel.mother) }}</td></tr>
+      {% for x in rel.parents if x not in [rel.father, rel.mother] %}<tr><th>Parent</th><td>{{ link(x) }}</td></tr>{% endfor %}
+      <tr><th>Partners</th><td>{% for x in rel.partners %}{{ link(x) }}<br>{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
+      <tr><th>Siblings</th><td>{% for x in rel.siblings %}{{ link(x) }}<br>{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
+      <tr><th>Children</th><td>{% for x in rel.children %}{{ link(x) }}<br>{% else %}<span class="muted">none</span>{% endfor %}</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Vitals</h2>
+    <table>
+    {% for k, v in (d.vitals or {}).items() %}
+      <tr><th>{{ k }}</th><td>{{ v.date or '' }} {% if v.place %}· {{ v.place }}{% endif %}
+        {% for s in v.sources or [] %} <a class="src" href="{{ url_for('source', src_id=s) }}">{{ s }}</a>{% endfor %}
+        {% for alt in v.alternatives or [] %}<br><span class="muted">alt: {{ alt.date }} {{ alt.place or '' }} ({{ alt['from'] }})</span>{% endfor %}</td></tr>
+    {% else %}<tr><td class="muted">none recorded</td></tr>{% endfor %}
+    </table>
+  </section>
+
+  {% if d.events %}
+  <section class="card">
+    <h2>Events</h2>
+    <table>
+    {% for e in events %}
+      <tr><th>{{ e.type }}</th><td>{{ e.date or '' }}</td><td>{{ e.place or '' }}</td><td>{{ e.value or '' }}</td></tr>
+    {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  {% set gen = d.genetics or {} %}
+  {% if gen %}
+  <section class="card">
+    <h2>Genetics</h2>
+    {% if gen.samples %}<p>Samples: {% for s in gen.samples %}<code>{{ s }}</code> {% endfor %}</p>{% endif %}
+    <table>
+    {% for k, h in (gen.haplogroups or {}).items() %}
+      <tr><th>{{ k }}</th><td><b>{{ h.value }}</b></td><td><span class="badge">{{ h.status }}</span></td>
+        <td class="muted">{% if h.from_profile %}from {{ link(h.from_profile) }}{% endif %} {{ h.tool or '' }} {{ h.tool_version or h.tree or '' }}</td></tr>
+    {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  {% if d.biography %}<section class="card"><h2>Biography / notes</h2><pre class="bio">{{ d.biography }}</pre></section>{% endif %}
+
+  <section class="card">
+    <h2>Sources ({{ (d.sources or [])|length }})</h2>
+    <table class="sources">
+    {% for c in d.sources or [] %}
+      {% set e = cat.get(c.id, {}) %}
+      <tr>
+        <td><a href="{{ url_for('source', src_id=c.id, bbox=(c.bbox|join(',')) if c.bbox else None, who=p.address|string) }}">{{ c.id }}</a></td>
+        <td>{{ e.title or c.title or '' }}<br><span class="muted">{{ e.type }} · {{ e.evidence_class }}</span></td>
+        <td>{{ c.evidence or '' }}{% if c.page %}<br><span class="muted">{{ c.page }}</span>{% endif %}</td>
+        <td>{% if c.url or e.url %}<a href="{{ c.url or e.url }}" target="_blank" rel="noopener">link</a>{% endif %}
+            {% if e.file %}<br>file{% endif %}</td>
+        <td><span class="badge">{{ c.status }}</span></td>
+      </tr>
+    {% else %}<tr><td class="muted">no sources yet</td></tr>{% endfor %}
+    </table>
+  </section>
+
+  {% set r = d.research or {} %}
+  {% if r.questions or r.conflicts or r.hypotheses %}
+  <section class="card">
+    <h2>Research</h2>
+    {% for key in ['questions','conflicts','hypotheses'] %}{% if r[key] %}
+      <h3>{{ key }}</h3><ul>{% for q in r[key] %}<li>{{ q }}</li>{% endfor %}</ul>
+    {% endif %}{% endfor %}
+  </section>
+  {% endif %}
+
+  <details class="card"><summary>Raw YAML</summary><pre>{{ yaml_text }}</pre></details>
+</div>
+{% endblock %}

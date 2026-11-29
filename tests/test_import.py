@@ -1,0 +1,117 @@
+import yaml
+
+from conftest import EXPECTED
+from ancsearch.tree import build
+
+
+def test_gedcom_placement(imported):
+    store, res = imported
+    assert res.assigned == EXPECTED
+    assert res.roots == ["0", "1"]
+    assert not res.conflicts
+
+
+def test_profile_content(imported):
+    store, _ = imported
+    p = store.load("0-M")
+    assert p.name == "Thomas Lee Example"
+    assert p.data["vitals"]["birth"]["date"] == "1960"
+    assert any(e["type"] == "occupation" for e in p.data["events"])
+    cite = p.data["sources"][0]
+    assert cite["page"] == "Sheet 4, line 12"
+    assert cite["url"].endswith("12345:6224")
+    assert "parents" not in p.data and "children" not in p.data
+    mom = store.load("0-F")
+    assert mom.data["identity"]["alt_names"][0]["type"] == "married"
+
+
+def test_graph_relationships(imported):
+    store, _ = imported
+    g = build(store)
+    assert g.father["0"] == "0-M" and g.mother["0"] == "0-F"
+    assert g.siblings("0") == {"0-MK0-1", "0-MK1-1"}
+    assert g.father["0-MK1-1"] == "0-M" and g.mother["0-MK1-1"] == "0-MS1"
+    assert g.line("0", "M") == ["0-M", "0-MM"]
+    path = g.path_between("0", "0-M1-1")
+    assert path[0][0] == "0" and path[-1][0] == "0-M1-1"
+
+
+def test_reimport_merges(imported, ged_file):
+    from ancsearch.importers.gedcom import GedcomImport
+    from ancsearch.place import place
+    from ancsearch.sources import Catalog
+    store, _ = imported
+    before = len(store.addresses())
+    gi = GedcomImport(ged_file.read_text(), Catalog(store.ws), "example.ged")
+    res = place(gi.people(), "@I1@", "0", store, {"importer": "gedcom"})
+    assert len(store.addresses()) == before
+    assert not res.created
+
+
+def test_ttam_tree_merges_and_extends(imported, ttam_file):
+    from ancsearch.importers import ttam_tree
+    from ancsearch.place import place
+    from ancsearch.sources import Catalog
+    store, _ = imported
+    people, start = ttam_tree.people(ttam_tree.load(ttam_file), Catalog(store.ws), "tree.json")
+    assert "n5" not in people                       # unnamed leaf pruned
+    res = place(people, start, "0-M", store, {"importer": "23andme-tree"})
+    assert res.assigned["n2"] == "0-MM"             # merged into existing William
+    assert res.assigned["n4"] == "0-MMM"            # new great-grandfather
+    assert "0-MMM" in res.created
+    w = store.load("0-MM")
+    assert any(c.get("entry") == "n2" for c in w.data["sources"])
+
+
+def test_vcard_keeps_only_genealogy(imported, tmp_path):
+    from ancsearch.importers import vcard
+    store, _ = imported
+    card = "\r\n".join([
+        "BEGIN:VCARD", "VERSION:3.0", "N:Example;Beth;;;", "FN:Beth Example", "BDAY:1993-04-02",
+        "TEL;type=CELL:+1 555 010 9999", "EMAIL:beth@example.invalid",
+        "ADR;type=HOME:;;12 Secret Lane;Springfield;EX;00000;Exampleland",
+        "item1.X-ABRELATEDNAMES:Thomas Example", "item1.X-ABLABEL:_$!<Father>!$_",
+        "NOTE:call 555-010-1234 about the family bible", "END:VCARD", ""])
+    f = tmp_path / "c.vcf"
+    f.write_text(card)
+    res = vcard.apply(store, vcard.load(f), "c.vcf")
+    assert res["matched"] == ["0-MK0-1"]
+    text = store.path_for("0-MK0-1").read_text()
+    assert "555" not in text and "@example.invalid" not in text and "Secret Lane" not in text
+    assert "Springfield" in text and "father: Thomas Example" in text
+    d = yaml.safe_load(text)
+    assert d["vitals"]["birth"]["date"] == "1993"   # existing value kept, same year
+
+
+def test_genome_register_and_summary(imported, genome_zip):
+    from ancsearch.importers import genome
+    store, _ = imported
+    sid = genome.register(store.ws, [genome_zip], label="test", profile="0-M")
+    assert sid == "DNA-000001"
+    raw = genome.raw_file(store.ws, sid)
+    s = genome.summarize(raw)
+    assert s["markers"] == 293
+    assert s["inferred_sex"] == "M"
+    assert s["reference_build"] == "GRCh37"
+
+
+def test_hsd_and_yhaplo_inputs(genome_zip, tmp_path):
+    from ancsearch.genetics.haplo import write_hsd, write_yhaplo_input
+    n, poly = write_hsd(genome_zip, "GATCACAGG", tmp_path / "x.hsd", "S1")
+    assert (n, poly) == (2, 1)        # pos 3 = T matches ref; pos 7 G differs from A; pos 9 no-call
+    line = (tmp_path / "x.hsd").read_text()
+    assert line.startswith("S1\t3;7\t?")
+    called = write_yhaplo_input(genome_zip, tmp_path / "y.genos.txt", "S1")
+    assert called == 40
+
+
+def test_propagation(imported):
+    from ancsearch.genetics.propagate import record
+    store, _ = imported
+    updated = record(store, "0-M", "y", {"value": "R-U106"}, "DNA-000001")
+    # Y follows every father->son link: up to 0-MM, down to sons, uncle 0-M1 and his son
+    assert set(updated) == {"0-M", "0-MM", "0", "0-MK1-1", "0-M1", "0-M1-1"}
+    assert store.load("0-MM").data["genetics"]["haplogroups"]["y"]["status"] == "inferred"
+    assert store.load("0-M").data["genetics"]["haplogroups"]["y"]["status"] == "observed"
+    mt = record(store, "0-F", "mt", {"value": "H1"}, "DNA-000002")
+    assert set(mt) == {"0-F", "0", "0-MK0-1"}

@@ -1,0 +1,82 @@
+# Profile specification (YAML)
+
+One file per address in `profiles/`. Sections are optional unless marked otherwise. Unknown keys are preserved, so add your own fields freely. **There are no parent, partner, child or sibling fields.** Those come from the filename.
+
+```yaml
+uid: P-1a2b3c4d             # permanent random id; survives renames
+identity:                   # required
+  name: {given: Thomas Lee, surname: Example, suffix: Jr}
+  alt_names:                # spellings, maiden/married names, nicknames, transcription variants
+    - {given: Tho., surname: Exampel, type: transcription, source: gedcom}
+  sex: M                    # M | F | U | X
+  living: false             # true | false | unknown
+vitals:                     # birth | baptism | death | burial  (mapping each)
+  birth:
+    date: 12 MAR 1860       # GEDCOM-style or ISO; free text allowed ("abt 1860")
+    place: Springfield, Example County, Exampleland
+    sources: [SRC-000004]
+    alternatives:           # conflicting evidence is kept, never overwritten
+      - {date: 1861, from: 23andme-tree}
+events:                     # residence | occupation | education | military | immigration |
+  - type: census            # naturalization | property | probate | marriage | divorce |
+    date: '1880'            # census | religion | other
+    place: Example Township
+    value: farmer
+    sources: [SRC-000042]
+genetics:
+  samples: [DNA-000001]     # only for people who were tested
+  haplogroups:
+    y:  {value: R-U106, status: observed, tool: yhaplo, tool_version: 2.1.x, sample: DNA-000001}
+    mt: {value: H1c, status: inferred, from_profile: 0-F, sample: DNA-000002}
+biography: |
+  Free narrative and consolidated notes.
+sources:                    # person-specific citations of catalogued sources
+  - id: SRC-000042          # required: key in sources/catalog.yaml
+    page: Sheet 7
+    entry: line 23          # row / entry on the page
+    bbox: [20, 92, 860, 44] # x, y, w, h in source pixels: highlighted by the viewer
+    record_date: '1880-06-01'
+    accessed: '2026-11-29'
+    url: https://…          # deep link if different from the catalog URL
+    transcription: "Thomas Example, Son, 19, Laborer"
+    evidence: birth c.1861; residence 1880; parents' names
+    status: reviewed        # unreviewed | reviewed | disputed
+    notes: age differs from baptism by one year
+research:
+  status: documented        # hypothesis | provisional | documented | proven | disputed
+  questions: [Which parish holds the 1861 baptism?]
+  conflicts: [birth year 1860 vs 1861 (23andme-tree)]
+  hypotheses: [Possibly the Thomas Example in the 1870 census of Example County]
+metadata:
+  created: '2026-11-29'
+  updated: '2026-11-29'
+  imported_from: [{importer: gedcom, file: tree.ged, ref: '@I123@'}]
+```
+
+## Source catalog (`sources/catalog.yaml`)
+
+Shared description of each source, keyed by `SRC-NNNNNN`:
+
+```yaml
+SRC-000042:
+  title: 1880 United States Federal Census, Example Township
+  type: census                 # see sources.SOURCE_TYPES
+  evidence_class: documentary  # see evidence-model.md
+  repository: Example National Archive
+  url: https://…
+  file: sources/SRC-000042.jpg # optional local original (never modified)
+  sha256: …
+  added: '2026-11-29'
+```
+
+A census page that names six household members is one catalog entry and one file, cited by six profiles, each with its own `entry` and `bbox`.
+
+## Status meanings
+
+| research.status | Use when |
+|---|---|
+| `hypothesis` | Suggested by a tree, forum, DNA match or AI reasoning; nothing confirms it yet |
+| `provisional` | Imported from an existing tree, or partly supported |
+| `documented` | Key facts cite original records |
+| `proven` | Meets the Genealogical Proof Standard (exhaustive search, citations, analysis, conflicts resolved, written conclusion) |
+| `disputed` | Credible evidence contradicts it |
