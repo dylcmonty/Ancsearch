@@ -62,6 +62,21 @@ def create_app(store: Store) -> Flask:
         return render_template("network.html", focus=request.args.get("focus", "0"), view="network",
                                root=request.args.get("root", "0"))
 
+    @app.route("/map")
+    def map_view():
+        return render_template("map.html", focus=request.args.get("focus", "0"), view="map",
+                               root=request.args.get("root", "0"))
+
+    @app.route("/api/map")
+    def api_map():
+        g = graph()
+        root = store.resolve(request.args.get("root", "0"))
+        if root not in g.nodes:
+            abort(404)
+        gaz = views.load_gazetteer(store.ws.research / "places.yaml")
+        maternal = "surname" if request.args.get("maternal") == "surname" else "mt"
+        return jsonify(views.line_places(g, gaz, root, maternal))
+
     @app.route("/network/all")
     def network_all():
         return render_template("network_all.html", focus=request.args.get("focus", "0"), view="network")

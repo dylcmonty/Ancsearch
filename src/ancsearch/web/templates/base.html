@@ -11,7 +11,7 @@
 <header class="top">
   <a class="brand" href="{{ url_for('home') }}"><span class="logo">A</span> Ancsearch</a>
   <nav>
-    <a href="{{ url_for('home') }}" class="{{ 'on' if view in ('pedigree','family','network') }}">Tree</a>
+    <a href="{{ url_for('home') }}" class="{{ 'on' if view in ('pedigree','family','network','map') }}">Tree</a>
     <a href="{{ url_for('people') }}" class="{{ 'on' if request.endpoint == 'people' }}">People</a>
     <a href="{{ url_for('profile', address='0') }}" class="{{ 'on' if request.endpoint == 'profile' and request.view_args.address == '0' }}">Home person</a>
   </nav>

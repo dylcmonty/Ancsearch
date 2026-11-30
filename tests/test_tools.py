@@ -198,3 +198,30 @@ def test_whole_tree_lines(imported):
     p.data["research"]["descends_from"] = [{"status": "hypothesis"}]
     from ancsearch.profiles import validate_data
     assert any("descends_from" in e for e in validate_data(p.data))
+
+
+def test_map_birthplaces(tmp_path):
+    from ancsearch.web import views
+    gaz = {"springfield, example county, usa": (40.0, -90.0), "usa": (39.0, -98.0)}
+    assert views.locate_place(gaz, "Springfield,  Example County, USA (per family bible)") == (40.0, -90.0, True)
+    assert views.locate_place(gaz, "Shelbyville, Other County, USA") == (39.0, -98.0, False)     # falls back to the country
+    assert views.locate_place(gaz, "Atlantis") is None
+    f = tmp_path / "places.yaml"
+    f.write_text('"Springfield, Example County, USA": [40.0, -90.0]\nbad: nope\n')
+    assert views.load_gazetteer(f) == {"springfield, example county, usa": (40.0, -90.0)}
+    assert views.load_gazetteer(tmp_path / "none.yaml") == {}
+
+
+def test_map_view(imported):
+    from ancsearch.web.app import create_app
+    store, _ = imported
+    p = store.load("0-M")
+    p.data["vitals"]["birth"] = {"date": "1950", "place": "Springfield, Example County, USA"}
+    store.save("0-M", p.data)
+    (store.ws.research / "places.yaml").write_text('"Example County, USA": [40.0, -90.0]\n')
+    c = create_app(store).test_client()
+    assert c.get("/map").status_code == 200
+    d = c.get("/api/map").get_json()
+    father = next(l for l in d["lines"] if l["side"] == "father")["people"][0]
+    assert (father["id"], father["lat"], father["lon"], father["approx"]) == ("0-M", 40.0, -90.0, True)
+    assert c.get("/static/world.json").get_json()["land"]

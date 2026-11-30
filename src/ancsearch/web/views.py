@@ -380,3 +380,70 @@ def local_tree(g: Graph, focus: str, up: int = 3) -> dict:
         x += widths[c]
     return {"focus": focus, "nodes": list(nodes.values()),
             "edges": [e for e in edges if e["source"] in nodes and e["target"] in nodes]}
+
+
+# ---------------------------------------------------------------- map of birthplaces
+def _place_key(place: str) -> str:
+    """Normalise a place string for gazetteer lookup: no brackets, tidy commas, lower case."""
+    t = re.sub(r"\([^)]*\)", " ", str(place or ""))
+    parts = [re.sub(r"\s+", " ", x).strip().lower() for x in t.split(",")]
+    return ", ".join(x for x in parts if x)
+
+
+def load_gazetteer(path) -> dict[str, tuple[float, float]]:
+    """Read ``research/places.yaml``: ``"Place, Region, Country": [lat, lon]``."""
+    import yaml
+    try:
+        raw = yaml.safe_load(open(path, encoding="utf-8")) or {}
+    except OSError:
+        return {}
+    out = {}
+    for k, v in raw.items():
+        if isinstance(v, (list, tuple)) and len(v) == 2:
+            try:
+                out[_place_key(k)] = (float(v[0]), float(v[1]))
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
+def locate_place(gaz: dict, place: str):
+    """(lat, lon, exact) for a place: the full string, else its region, else its country."""
+    parts = _place_key(place).split(", ")
+    for i in range(len(parts)):
+        hit = gaz.get(", ".join(parts[i:]))
+        if hit:
+            return hit[0], hit[1], i == 0
+    return None
+
+
+def _matched_name(place: str, exact: bool, gaz: dict) -> str:
+    """Short map label: the place itself, or the region that was actually located."""
+    parts = _place_key(place).split(", ")
+    if not exact:
+        for i in range(len(parts)):
+            if ", ".join(parts[i:]) in gaz:
+                return parts[i].title()
+    return parts[0].title()
+
+
+def line_places(g: Graph, gaz: dict, root: str = "0", maternal: str = "mt") -> dict:
+    """Birthplaces along the two direct lines, in generation order, with coordinates where known."""
+    data = ancestor_lines(g, root, maternal)
+    lines, missing = [], []
+    for side in ("father", "mother"):
+        people = []
+        for n in sorted((x for x in data["nodes"] if x.get("side") == side), key=lambda x: x["col"]):
+            if n.get("waypoint"):
+                continue
+            b = ((g.nodes[n["id"]].data.get("vitals") or {}).get("birth") or {})
+            place = str(b.get("place") or "")
+            row = {**n, "place": place, "date": str(b.get("date") or "")}
+            hit = locate_place(gaz, place) if place else None
+            if hit:
+                row.update(lat=hit[0], lon=hit[1], approx=not hit[2], label=_matched_name(place, hit[2], gaz))
+            elif place and place not in missing:
+                missing.append(place)
+            people.append(row)
+        lines.append({"side": side, "people": people})
+    return {"root": root, "lines": lines, "missing": missing}

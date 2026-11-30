@@ -247,3 +247,29 @@ button.link { background:none; border:0; }
 .sw.bar.hy { opacity:.6; } .sw.bar.ph { background:transparent; box-shadow:inset 0 0 0 1.5px var(--m); }
 .sw.bar.di { background:repeating-linear-gradient(135deg, var(--m) 0 2px, transparent 2px 4px); }
 .sw.bar.fe { background:var(--f); }
+
+/* ---------- map of birthplaces */
+.mapwrap { display:flex; gap:14px; height:calc(100vh - 150px); }
+#map { flex:1; min-width:0; background:#000; border:1px solid var(--line); border-radius:12px; cursor:grab; touch-action:none; --u:1; }
+#map:active { cursor:grabbing; }
+#land { fill:#262626; stroke:#4a4a4a; stroke-width:calc(.7px * var(--u)); stroke-linejoin:round; }
+#lines { fill:none; stroke:#3a3a3a; stroke-width:calc(.6px * var(--u)); }
+.route { stroke-width:calc(2px * var(--u)); stroke-linecap:round; opacity:.85; }
+.route.father, .mark.father { stroke:var(--m); } .route.mother, .mark.mother { stroke:var(--f); }
+.route.skip { stroke-dasharray:calc(6px * var(--u)) calc(5px * var(--u)); opacity:.7; }
+.mark { stroke-width:calc(2px * var(--u)); cursor:pointer; }
+.mark.father { fill:var(--m); } .mark.mother { fill:var(--f); }
+.mark.approx { fill:#000; }
+.mark.hot, .mark:hover { stroke:#fff; stroke-width:calc(3px * var(--u)); }
+.mlabel { fill:#e8e8e4; paint-order:stroke; stroke:#000; stroke-width:calc(3px * var(--u)); pointer-events:none; font-weight:600; }
+#maplist { flex:none; width:310px; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:6px 16px 16px; }
+#maplist ol, #maplist ul { list-style:none; margin:0; padding:0; }
+#maplist li { padding:5px 0 5px 10px; border-left:3px solid #333; margin-bottom:2px; font-size:13px; }
+#maplist ol.father li.loc { border-left-color:var(--m); } #maplist ol.mother li.loc { border-left-color:var(--f); }
+#maplist li:hover { background:var(--soft); }
+#maplist .yr { color:var(--muted); font-size:12px; margin-left:4px; } #maplist .pl { color:var(--muted); font-size:12px; }
+#maplist a { color:var(--fg); font-weight:600; }
+.sw.dot { border:0; width:10px; height:10px; border-radius:50%; background:var(--m); }
+.sw.dot.fe { background:var(--f); } .sw.dot.ap { background:#000; box-shadow:inset 0 0 0 2px var(--m); }
+.sw.gap.seg { border-top-color:var(--m); }
+@media (max-width: 900px) { .mapwrap { flex-direction:column; height:auto; } #map { height:60vh; flex:none; } #maplist { width:auto; } }

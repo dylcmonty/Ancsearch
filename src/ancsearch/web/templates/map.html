@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% from "_macros.html" import viewtabs %}
+{% block mainclass %}wide{% endblock %}
+{% block title %}Map · Ancsearch{% endblock %}
+{% block body %}
+<div class="treebar">
+  {{ viewtabs(view, focus) }}
+  <button id="fit">Fit</button>
+  <span class="legend"><i class="sw dot"></i>father's line <i class="sw dot fe"></i>mother's line <i class="sw dot ap"></i>region only
+    <i class="sw gap seg"></i>generations with no located birthplace in between</span>
+</div>
+<div class="mapwrap">
+  <svg id="map" xmlns="http://www.w3.org/2000/svg"><path id="land"/><path id="lines"/><g id="routes"></g><g id="marks"></g></svg>
+  <aside id="maplist"></aside>
+</div>
+<div id="card" class="hovercard" hidden></div>
+<script>
+const ROOT = {{ root|tojson }};
+const svg = document.getElementById('map'), card = document.getElementById('card'), list = document.getElementById('maplist');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Web-Mercator in "world units": x 0..360, y grows southward.
+const px = lon => lon + 180;
+const py = lat => 180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + Math.max(-84, Math.min(84, lat)) * Math.PI / 360));
+let view = { x: 0, y: 0, w: 360, h: 180 }, groups = [], data = null;
+
+function ringPath(flat, close) {
+  let d = '';
+  for (let i = 0; i < flat.length; i += 2) d += (i ? 'L' : 'M') + px(flat[i] / 100).toFixed(2) + ' ' + py(flat[i + 1] / 100).toFixed(2);
+  return d + (close ? 'Z' : '');
+}
+function applyView() {
+  svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+  const u = view.w / svg.clientWidth;                       // world units per screen pixel
+  svg.style.setProperty('--u', u);
+  groups.forEach(gp => {
+    gp.el.setAttribute('r', (5 + Math.min(6, 1.6 * (gp.people.length - 1))) * u);
+    gp.label.setAttribute('x', gp.x + 10 * u); gp.label.setAttribute('y', gp.y + 4 * u);
+    gp.label.setAttribute('font-size', 11.5 * u);
+  });
+  const taken = [];                                         // hide labels that would sit on top of an earlier one
+  groups.forEach(gp => {
+    const b = { x: gp.x / u + 10, y: gp.y / u - 8, w: gp.label.textContent.length * 6.6, h: 15 };
+    const hit = taken.some(t => b.x < t.x + t.w && t.x < b.x + b.w && b.y < t.y + t.h && t.y < b.y + b.h);
+    gp.label.style.display = hit ? 'none' : '';
+    if (!hit) taken.push(b);
+  });
+}
+function fit() {
+  const pts = groups.length ? groups : [{ x: 100, y: 60 }, { x: 260, y: 140 }];
+  let x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x));
+  let y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+  const ar = svg.clientWidth / svg.clientHeight;
+  let w = Math.max(x1 - x0, 8) * 1.35, h = Math.max(y1 - y0, 6) * 1.5;
+  if (w / h < ar) w = h * ar; else h = w / ar;
+  view = { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h };
+  applyView();
+}
+function zoom(f, cx, cy) {                                  // keep the point under the cursor fixed
+  const r = svg.getBoundingClientRect(), wx = view.x + (cx - r.left) / r.width * view.w, wy = view.y + (cy - r.top) / r.height * view.h;
+  const w = Math.max(1.5, Math.min(720, view.w * f)), k = w / view.w;
+  view = { x: wx - (wx - view.x) * k, y: wy - (wy - view.y) * k, w, h: view.h * k };
+  applyView();
+}
+svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+let drag = null;
+svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; svg.setPointerCapture(e.pointerId); });
+svg.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const u = view.w / svg.clientWidth; view.x = drag.vx - (e.clientX - drag.x) * u; view.y = drag.vy - (e.clientY - drag.y) * u; applyView();
+});
+svg.addEventListener('pointerup', () => drag = null);
+document.getElementById('fit').onclick = fit;
+window.addEventListener('resize', () => { view.h = view.w * svg.clientHeight / svg.clientWidth; applyView(); });
+
+const yr = p => (String(p.date).match(/\d{3,4}/) || [''])[0];
+function showCard(html, el) {
+  card.innerHTML = html; card.hidden = false;
+  const r = el.getBoundingClientRect();
+  let x = r.right + 12 + window.scrollX, y = r.top + window.scrollY;
+  if (x + 310 > window.innerWidth + window.scrollX) x = r.left - 312 + window.scrollX;
+  card.style.left = Math.max(8, x) + 'px'; card.style.top = y + 'px';
+}
+function groupCard(gp) {
+  return `<div class="hc-name">${esc(gp.place)}</div>` + (gp.approx ? '<div class="muted">region only: the exact place is not in research/places.yaml</div>' : '') +
+    gp.people.map(p => `<div class="hc-row"><b>${esc(yr(p) || '?')}</b>${esc(p.name)} <span class="badge ${esc(p.status)}">${esc(p.status)}</span></div>`).join('');
+}
+
+Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r.json()),
+             fetch(`{{ url_for('api_map') }}?root=${encodeURIComponent(ROOT)}`).then(r => r.json())]).then(([world, d]) => {
+  data = d;
+  document.getElementById('land').setAttribute('d', world.land.map(r => ringPath(r, true)).join(''));
+  document.getElementById('lines').setAttribute('d', world.lines.map(r => ringPath(r, false)).join(''));
+  const NS = 'http://www.w3.org/2000/svg', routes = document.getElementById('routes'), marks = document.getElementById('marks');
+  let html = '';
+  d.lines.forEach(line => {
+    const located = [];                                    // consecutive people at one spot share a marker
+    let skipped = 0;
+    line.people.forEach(p => {
+      if (p.lat == null) { skipped++; return; }
+      const x = px(p.lon), y = py(p.lat), last = located[located.length - 1];
+      if (last && Math.abs(last.x - x) < 1e-6 && Math.abs(last.y - y) < 1e-6 && !skipped) last.people.push(p);
+      else located.push({ x, y, side: line.side, place: p.place, approx: p.approx, people: [p], skippedBefore: skipped });
+      skipped = 0;
+    });
+    located.forEach((gp, i) => {
+      if (i) {                                             // route from the more recent birthplace to the earlier one
+        const a = located[i - 1], seg = document.createElementNS(NS, 'line');
+        seg.setAttribute('x1', a.x); seg.setAttribute('y1', a.y); seg.setAttribute('x2', gp.x); seg.setAttribute('y2', gp.y);
+        seg.setAttribute('class', `route ${line.side}${gp.skippedBefore ? ' skip' : ''}`); routes.appendChild(seg);
+      }
+      gp.el = document.createElementNS(NS, 'circle');
+      gp.el.setAttribute('cx', gp.x); gp.el.setAttribute('cy', gp.y);
+      gp.el.setAttribute('class', `mark ${line.side}${gp.approx ? ' approx' : ''}`);
+      gp.label = document.createElementNS(NS, 'text');
+      const ys = gp.people.map(yr).filter(Boolean);
+      gp.label.textContent = (gp.people[0].label || gp.place.split(',')[0]) + (ys.length ? ' · ' + (ys.length > 1 ? ys[ys.length - 1] + '–' + ys[0] : ys[0]) : '');
+      gp.label.setAttribute('class', 'mlabel');
+      gp.el.addEventListener('mouseenter', () => showCard(groupCard(gp), gp.el));
+      gp.el.addEventListener('mouseleave', () => card.hidden = true);
+      gp.el.addEventListener('click', () => { window.location = "{{ url_for('network') }}#" + encodeURIComponent(gp.people[0].id); });
+      marks.appendChild(gp.el); marks.appendChild(gp.label);
+      gp.people.forEach(p => p._g = groups.length);
+      groups.push(gp);
+    });
+    const n = line.people.length, loc = line.people.filter(p => p.lat != null).length;
+    html += `<h3>${line.side === 'father' ? "Father's line" : "Mother's line"} <span class="muted">${loc} of ${n} located</span></h3><ol class="${line.side}">` +
+      line.people.map(p => `<li class="${p.lat != null ? 'loc' : ''}" data-g="${p._g ?? ''}"><a href="{{ url_for('network') }}#${encodeURIComponent(p.id)}">${esc(p.name)}</a>
+        <span class="yr">${esc(yr(p))}</span><div class="pl">${p.place ? esc(p.place) + (p.lat == null ? ' <em>(not located)</em>' : p.approx ? ' <em>(region only)</em>' : '') : '<em>no birthplace recorded</em>'}</div></li>`).join('') + '</ol>';
+  });
+  if (d.missing.length) html += `<h3>Places to add</h3><p class="muted small">Add these to <code>research/places.yaml</code> in the workspace as <code>"place": [lat, lon]</code> to put them on the map.</p><ul class="missing">` +
+    d.missing.map(m => `<li>${esc(m)}</li>`).join('') + '</ul>';
+  list.innerHTML = html;
+  list.querySelectorAll('li[data-g]').forEach(li => {
+    const gp = groups[+li.dataset.g]; if (li.dataset.g === '' || !gp) return;
+    li.addEventListener('mouseenter', () => gp.el.classList.add('hot'));
+    li.addEventListener('mouseleave', () => gp.el.classList.remove('hot'));
+  });
+  fit();
+});
+</script>
+{% endblock %}
