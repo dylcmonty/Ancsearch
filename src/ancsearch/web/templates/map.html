@@ -6,7 +6,7 @@
 <div class="treebar">
   {{ viewtabs(view, focus) }}
   <button id="fit">Fit</button>
-  <span class="legend"><i class="sw dot"></i>father's line <i class="sw dot fe"></i>mother's line <i class="sw dot ap"></i>region only
+  <span class="legend"><i class="sw dot"></i>father's line <i class="sw dot fe"></i>mother's line <i class="sw dot ap"></i>region only or inferred
     <i class="sw gap seg"></i>generations with no located birthplace in between</span>
 </div>
 <div class="mapwrap">
@@ -82,7 +82,7 @@ function showCard(html, el) {
 }
 function groupCard(gp) {
   return `<div class="hc-name">${esc(gp.place)}</div>` + (gp.approx ? '<div class="muted">region only: the exact place is not in research/places.yaml</div>' : '') +
-    gp.people.map(p => `<div class="hc-row"><b>${esc(yr(p) || '?')}</b>${esc(p.name)} <span class="badge ${esc(p.status)}">${esc(p.status)}</span></div>`).join('');
+    gp.people.map(p => `<div class="hc-row"><b>${esc(yr(p) || '?')}</b>${esc(p.name)} <span class="badge ${esc(p.status)}">${esc(p.status)}</span>${p.inferred ? ' <span class="badge hypothesis">place inferred</span>' : ''}</div>`).join('');
 }
 
 Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r.json()),
@@ -98,8 +98,8 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
     line.people.forEach(p => {
       if (p.lat == null) { skipped++; return; }
       const x = px(p.lon), y = py(p.lat), last = located[located.length - 1];
-      if (last && Math.abs(last.x - x) < 1e-6 && Math.abs(last.y - y) < 1e-6 && !skipped) last.people.push(p);
-      else located.push({ x, y, side: line.side, place: p.place, approx: p.approx, people: [p], skippedBefore: skipped });
+      if (last && Math.abs(last.x - x) < 1e-6 && Math.abs(last.y - y) < 1e-6 && !skipped) { last.people.push(p); last.soft = last.soft && (p.approx || p.inferred); }
+      else located.push({ x, y, side: line.side, place: p.place, approx: p.approx, soft: p.approx || p.inferred, people: [p], skippedBefore: skipped });
       skipped = 0;
     });
     located.forEach((gp, i) => {
@@ -110,7 +110,7 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
       }
       gp.el = document.createElementNS(NS, 'circle');
       gp.el.setAttribute('cx', gp.x); gp.el.setAttribute('cy', gp.y);
-      gp.el.setAttribute('class', `mark ${line.side}${gp.approx ? ' approx' : ''}`);
+      gp.el.setAttribute('class', `mark ${line.side}${gp.soft ? ' approx' : ''}`);
       gp.label = document.createElementNS(NS, 'text');
       const ys = gp.people.map(yr).filter(Boolean);
       gp.label.textContent = (gp.people[0].label || gp.place.split(',')[0]) + (ys.length ? ' · ' + (ys.length > 1 ? ys[ys.length - 1] + '–' + ys[0] : ys[0]) : '');
@@ -125,7 +125,7 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
     const n = line.people.length, loc = line.people.filter(p => p.lat != null).length;
     html += `<h3>${line.side === 'father' ? "Father's line" : "Mother's line"} <span class="muted">${loc} of ${n} located</span></h3><ol class="${line.side}">` +
       line.people.map(p => `<li class="${p.lat != null ? 'loc' : ''}" data-g="${p._g ?? ''}"><a href="{{ url_for('network') }}#${encodeURIComponent(p.id)}">${esc(p.name)}</a>
-        <span class="yr">${esc(yr(p))}</span><div class="pl">${p.place ? esc(p.place) + (p.lat == null ? ' <em>(not located)</em>' : p.approx ? ' <em>(region only)</em>' : '') : '<em>no birthplace recorded</em>'}</div></li>`).join('') + '</ol>';
+        <span class="yr">${esc(yr(p))}</span><div class="pl">${p.place ? esc(p.place) + (p.lat == null ? ' <em>(not located)</em>' : p.approx ? ' <em>(region only)</em>' : '') + (p.inferred ? ' <em>(inferred)</em>' : '') : '<em>no birthplace recorded</em>'}</div></li>`).join('') + '</ol>';
   });
   if (d.missing.length) html += `<h3>Places to add</h3><p class="muted small">Add these to <code>research/places.yaml</code> in the workspace as <code>"place": [lat, lon]</code> to put them on the map.</p><ul class="missing">` +
     d.missing.map(m => `<li>${esc(m)}</li>`).join('') + '</ul>';

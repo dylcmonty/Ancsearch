@@ -15,6 +15,8 @@ vitals:                     # birth | baptism | death | burial  (mapping each)
     date: 12 MAR 1860       # GEDCOM-style or ISO; free text allowed ("abt 1860")
     place: Springfield, Example County, Exampleland
     sources: [SRC-000004]
+    inferred: true          # optional: the place/date is reasoned (say how in `note`), not recorded
+    note: family seat at the time; no birth record
     alternatives:           # conflicting evidence is kept, never overwritten
       - {date: 1861, from: 23andme-tree}
 events:                     # residence | occupation | education | military | immigration |

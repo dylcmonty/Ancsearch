@@ -10,7 +10,7 @@
   <div class="who">
     <h1>{{ p.name }}</h1>
     <div class="lifeline">
-      {% if v.birth %}<div><b>Birth</b> {{ v.birth.date or 'unknown' }}{% if v.birth.place %} · {{ v.birth.place }}{% endif %}</div>{% endif %}
+      {% if v.birth %}<div><b>Birth</b> {{ v.birth.date or 'unknown' }}{% if v.birth.place %} · {{ v.birth.place }}{% endif %}{% if v.birth.inferred %} <span class="hyp" title="{{ v.birth.note or 'inferred, not recorded' }}">inferred</span>{% endif %}</div>{% endif %}
       {% if v.death %}<div><b>Death</b> {{ v.death.date or 'unknown' }}{% if v.death.place %} · {{ v.death.place }}{% endif %}</div>
       {% elif d.identity.living is sameas true %}<div><b>Living</b></div>{% endif %}
     </div>

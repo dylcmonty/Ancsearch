@@ -216,7 +216,7 @@ def test_map_view(imported):
     from ancsearch.web.app import create_app
     store, _ = imported
     p = store.load("0-M")
-    p.data["vitals"]["birth"] = {"date": "1950", "place": "Springfield, Example County, USA"}
+    p.data["vitals"]["birth"] = {"date": "1950", "place": "Springfield, Example County, USA", "inferred": True}
     store.save("0-M", p.data)
     (store.ws.research / "places.yaml").write_text('"Example County, USA": [40.0, -90.0]\n')
     c = create_app(store).test_client()
@@ -224,4 +224,5 @@ def test_map_view(imported):
     d = c.get("/api/map").get_json()
     father = next(l for l in d["lines"] if l["side"] == "father")["people"][0]
     assert (father["id"], father["lat"], father["lon"], father["approx"]) == ("0-M", 40.0, -90.0, True)
+    assert father["inferred"] is True and b"inferred" in c.get("/p/0-M").data
     assert c.get("/static/world.json").get_json()["land"]

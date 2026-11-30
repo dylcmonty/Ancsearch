@@ -438,7 +438,7 @@ def line_places(g: Graph, gaz: dict, root: str = "0", maternal: str = "mt") -> d
                 continue
             b = ((g.nodes[n["id"]].data.get("vitals") or {}).get("birth") or {})
             place = str(b.get("place") or "")
-            row = {**n, "place": place, "date": str(b.get("date") or "")}
+            row = {**n, "place": place, "date": str(b.get("date") or ""), "inferred": bool(b.get("inferred"))}
             hit = locate_place(gaz, place) if place else None
             if hit:
                 row.update(lat=hit[0], lon=hit[1], approx=not hit[2], label=_matched_name(place, hit[2], gaz))
