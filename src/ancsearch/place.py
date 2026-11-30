@@ -408,6 +408,27 @@ def place(people: dict[str, Person], start_id: str, start_addr: str, store: Stor
         if pid in remaining:  # could not place at all
             remaining.remove(pid)
             res.conflicts.append(f"{people[pid].display}: could not be placed")
+    # second parent families in the import: keep them on the child as alternatives --------------
+    for pid, x in people.items():
+        child = res.assigned.get(pid)
+        for alt in x.extra.get("alternate_parents") or []:
+            other = res.assigned.get(alt["ref"])
+            name = people[alt["ref"]].display if alt["ref"] in people else alt["ref"]
+            res.conflicts.append(f"{child or x.display}: the import also names {name} as {alt['role']}"
+                                 + (f" ({alt['kind']})" if alt.get("kind") else "")
+                                 + (f", placed at {other}" if other else ", not placed"))
+            if dry_run or not child or not other:
+                continue
+            if not store.exists(child):
+                continue
+            p = store.load(child)                      # fresh: the walk above may have written it
+            r = p.data.setdefault("research", {})
+            entry = {"role": alt["role"], "address": other, "status": "hypothesis",
+                     "basis": f"second {alt['role']} recorded in {provenance.get('file') or provenance.get('importer')}"
+                              + (f" as {alt['kind']}" if alt.get("kind") else "; the import does not say which is biological")}
+            if not any(e.get("address") == other and e.get("role") == alt["role"] for e in r.setdefault("alternate_parents", [])):
+                r["alternate_parents"].append(entry)
+                store.save(child, p.data, backup=False)
     if not dry_run and res.conflicts:
         import yaml
         d = store.ws.research / "conflicts"

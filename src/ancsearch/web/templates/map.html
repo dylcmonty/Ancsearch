@@ -6,6 +6,7 @@
 <div class="treebar">
   {{ viewtabs(view, focus) }}
   <button id="fit">Fit</button>
+  <span id="using" class="small muted"></span>
   <span class="legend"><i class="sw dot"></i>father's father <i class="sw dot fm"></i>father's mother <i class="sw dot mf"></i>mother's father
     <i class="sw dot mm"></i>mother's mother <i class="sw dot ap"></i>region only or inferred
     <i class="sw gap seg"></i>generations with no located birthplace in between</span>
@@ -87,8 +88,12 @@ function groupCard(gp) {
 }
 
 Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r.json()),
-             fetch(`{{ url_for('api_map') }}?root=${encodeURIComponent(ROOT)}`).then(r => r.json())]).then(([world, d]) => {
+             fetch(`{{ url_for('api_map') }}?root=${encodeURIComponent(ROOT)}&use=${encodeURIComponent(localStorage.getItem('ancsearch.use.' + ROOT) || '')}`).then(r => r.json())]).then(([world, d]) => {
   data = d;
+  const active = (d.choices || []).filter(c => c.active);      // an alternate parent chosen in the Lineage view
+  if (active.length) document.getElementById('using').innerHTML = active.map(c =>
+    `following ${esc(c.alternate.name)} as ${esc(c.role)} of ${esc(c.child.name)} (alternate, ${esc(c.status)})`).join(' · ') +
+    ` · <a href="{{ url_for('network') }}">change in Lineage</a>`;
   document.getElementById('land').setAttribute('d', world.land.map(r => ringPath(r, true)).join(''));
   document.getElementById('lines').setAttribute('d', world.lines.map(r => ringPath(r, false)).join(''));
   const NS = 'http://www.w3.org/2000/svg', routes = document.getElementById('routes'), marks = document.getElementById('marks');

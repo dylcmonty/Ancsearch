@@ -147,6 +147,10 @@
     {% if father %}{{ card(nodes, father, cls='small') }}{% endif %}
     {% if mother %}{{ card(nodes, mother, cls='small') }}{% endif %}
     {% if not father and not mother %}<p class="muted">Unknown</p>{% endif %}
+    {% for alt in alts %}
+      <div class="altparent" title="{{ alt.basis }}"><span class="badge {{ alt.status }}">also recorded as {{ alt.role }} · {{ alt.status }}</span>
+        {{ card(nodes, alt.address, cls='small') }}</div>
+    {% endfor %}
     <h3>Spouse and children</h3>
     {% for u in unions %}
       {% if u.partner %}{{ card(nodes, u.partner, cls='small') }}{% else %}<div class="muted small">Other parent unknown</div>{% endif %}

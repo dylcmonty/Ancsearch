@@ -50,6 +50,11 @@ research:
   conflicts: [birth year 1860 vs 1861 (23andme-tree)]
   hypotheses: [Possibly the Thomas Example in the 1870 census of Example County]
   searched: [1870 and 1880 census of Example County, county marriage index 1855-1865]
+  alternate_parents:        # optional: a second father or mother on record (disputed parentage, adoption,
+  - role: father            #   an import that names two).  The filename still gives the recorded parents;
+    address: 0-MF2S1        #   this names the other candidate, who has a profile of their own.
+    status: hypothesis      # hypothesis | provisional | documented | proven | disputed
+    basis: named as father in a relative's tree; no record found
   descends_from:            # optional: link the top of a line to an anchor root across a gap
   - address: 3-1            # the anchor profile this line is believed to descend from
     status: hypothesis
@@ -63,6 +68,8 @@ metadata:
   updated: '2026-11-29'
   imported_from: [{importer: gedcom, file: tree.ged, ref: '@I123@'}]
 ```
+
+`alternate_parents` records a second candidate for a parent without choosing: the person page shows both, the Lineage and Map views offer a switch between the recorded and the alternate parent, and `research frontier` lists the ancestors of both. Importers write it when an export gives a child two fathers or two mothers.
 
 `descends_from` is how the whole-tree view continues a direct line past a research gap: it draws a
 dashed connector from the profile to `address` and carries on up that anchor's father (or mother) line.

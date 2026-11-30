@@ -152,6 +152,13 @@ def frontier(g: Graph, root: str = "0", ledger: Ledger | None = None, catalog: d
         for x in (f, m):
             if x:
                 walk(x, gen + 1)
+        for alt in (d.get("research") or {}).get("alternate_parents") or []:     # a disputed parent's line is worked too
+            b = g.aliases.get(str(alt.get("address")), str(alt.get("address")))
+            if b in g.nodes and b not in seen:
+                first = len(out)
+                walk(b, gen + 1)
+                for row in out[first:]:
+                    row.setdefault("via", f"alternate {alt.get('role')} of {a}")
 
     walk(root, 0)
 

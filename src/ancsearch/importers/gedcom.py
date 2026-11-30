@@ -202,7 +202,9 @@ class GedcomImport:
             for c in n.children:
                 if c.tag in EVENT_MAP:
                     e = {"type": EVENT_MAP[c.tag], "date": c.val("DATE") or None,
-                         "place": c.val("PLAC") or None, "value": c.text() or c.val("TYPE") or None}
+                         "place": c.val("PLAC") or None, "value": c.text() or c.val("TYPE") or None,
+                         # record detail kept by the exporting site: occupation, relation to head of household…
+                         "note": "; ".join(x.text() for x in c.all("NOTE") if not x.value.startswith("@")) or None}
                     if c.tag == "EVEN" and c.val("TYPE"):
                         e["value"] = f"{c.val('TYPE')}: {c.text()}".strip(": ")
                     cc = self.cites(c, e["type"])
@@ -273,14 +275,18 @@ class GedcomImport:
                 # skip non-biological links when marked (Ancestry _FREL/_MREL)
                 frel = (ch.val("_FREL") or "").lower()
                 mrel = (ch.val("_MREL") or "").lower()
-                if h in people and frel in ("", "natural", "birth", "biological"):
-                    c.father = c.father or h
-                elif h in people:
-                    c.notes.append(f"Non-biological father link in import ({frel}): {people[h].display}")
-                if w in people and mrel in ("", "natural", "birth", "biological"):
-                    c.mother = c.mother or w
-                elif w in people:
-                    c.notes.append(f"Non-biological mother link in import ({mrel}): {people[w].display}")
+                # a second set of parents is kept as an alternative, never dropped: the export does not
+                # say which link is biological unless it is marked
+                for par, rel, role in ((h, frel, "father"), (w, mrel, "mother")):
+                    if par not in people:
+                        continue
+                    if rel not in ("", "natural", "birth", "biological"):
+                        c.notes.append(f"Non-biological {role} link in import ({rel}): {people[par].display}")
+                        c.extra.setdefault("alternate_parents", []).append({"role": role, "ref": par, "kind": rel})
+                    elif getattr(c, role) in (None, par):
+                        setattr(c, role, par)
+                    else:
+                        c.extra.setdefault("alternate_parents", []).append({"role": role, "ref": par, "kind": ""})
         return people
 
     def find(self, query: str) -> list[str]:

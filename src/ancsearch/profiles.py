@@ -130,6 +130,11 @@ def validate_data(data: Any) -> list[str]:
             errs.append(f"research.descends_from[{i}].status must be one of {RESEARCH_STATUS}")
         elif any(not isinstance(w, dict) or not w.get("label") for w in link.get("waypoints") or []):
             errs.append(f"research.descends_from[{i}].waypoints need a label each")
+    for i, alt in enumerate(r.get("alternate_parents", []) or []):
+        if not isinstance(alt, dict) or not alt.get("address") or alt.get("role") not in ("father", "mother"):
+            errs.append(f"research.alternate_parents[{i}] needs an address and role: father | mother")
+        elif alt.get("status", "hypothesis") not in RESEARCH_STATUS:
+            errs.append(f"research.alternate_parents[{i}].status must be one of {RESEARCH_STATUS}")
     hg = (data.get("genetics") or {}).get("haplogroups") or {}
     for k, v in hg.items():
         if isinstance(v, dict) and v.get("status", "unknown") not in GENETIC_STATUS:

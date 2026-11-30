@@ -62,6 +62,15 @@ def create_app(store: Store) -> Flask:
         return render_template("map.html", focus=request.args.get("focus", "0"), view="map",
                                root=request.args.get("root", "0"))
 
+    def _use() -> dict[str, str]:
+        """``?use=child:parent,child:parent``: follow these alternate parents instead of the recorded ones."""
+        out = {}
+        for pair in request.args.get("use", "").split(","):
+            child, _, parent = pair.partition(":")
+            if child and parent:
+                out[store.resolve(child.strip())] = store.resolve(parent.strip())
+        return out
+
     @app.route("/api/map")
     def api_map():
         g = graph()
@@ -69,7 +78,7 @@ def create_app(store: Store) -> Flask:
         if root not in g.nodes:
             abort(404)
         gaz = views.load_gazetteer(store.ws.research / "places.yaml")
-        return jsonify(views.line_places(g, gaz, root))
+        return jsonify(views.line_places(g, gaz, root, _use()))
 
     @app.route("/api/lineage")
     def api_lineage():
@@ -77,7 +86,7 @@ def create_app(store: Store) -> Flask:
         root = store.resolve(request.args.get("root", "0"))
         if root not in g.nodes:
             abort(404)
-        return jsonify(views.lineage(g, root))
+        return jsonify(views.lineage(g, root, _use()))
 
     @app.route("/network/all")
     def network_all():
@@ -168,6 +177,7 @@ def create_app(store: Store) -> Flask:
         searches = [{**e, "open": e.get("outcome") == "todo" and e.get("id") not in closed}
                     for e in ledger.for_address(address)]
         return render_template("profile.html", p=p, rel=rel, names=names, cat=cat, nodes=g.nodes, searches=searches,
+                               alts=views.alternate_parents(g, address),
                                father=f, mother=m, unions=views.unions(g, address),
                                sibs=views.siblings(g, address), facts=views.timeline(g, address),
                                describe=p.address.describe(), yaml_text=dump(p.data),

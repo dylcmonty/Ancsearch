@@ -173,3 +173,39 @@ def test_no_new_roots_adds_connected_only(store):
     res = place(people, "a", "0", store, {"importer": "t"}, new_roots=False)
     assert sorted(res.created) == ["0", "0-1"]
     assert any("Zed Loner" in c and "not connected" in c for c in res.conflicts)
+
+
+def test_second_father_and_event_notes(store):
+    """An export that gives a child two fathers keeps the second as an alternative; event notes survive."""
+    from ancsearch.importers.gedcom import GedcomImport
+    from ancsearch.place import place
+    from ancsearch.sources import Catalog
+    lines = [
+        "0 HEAD", "1 CHAR UTF-8",
+        "0 @I1@ INDI", "1 NAME Alex /Example/", "1 SEX M", "1 BIRT", "2 DATE 1990", "1 FAMC @F1@",
+        "0 @I2@ INDI", "1 NAME Thomas /Example/", "1 SEX M", "1 BIRT", "2 DATE 1960", "1 FAMC @F2@", "1 FAMC @F3@", "1 FAMS @F1@",
+        "1 RESI", "2 DATE 1970", "2 PLAC Springfield", "2 NOTE Relation to Head of House: Stepson",
+        "0 @I3@ INDI", "1 NAME William /Example/", "1 SEX M", "1 BIRT", "2 DATE 1930", "1 FAMS @F2@",
+        "0 @I4@ INDI", "1 NAME Ruth /Older/", "1 SEX F", "1 BIRT", "2 DATE 1932", "1 FAMS @F2@", "1 FAMC @F4@",
+        "0 @I5@ INDI", "1 NAME Noah /Other/", "1 SEX M", "1 BIRT", "2 DATE 1928", "1 FAMS @F3@", "1 FAMC @F5@",
+        "0 @I6@ INDI", "1 NAME Amos /Older/", "1 SEX M", "1 FAMS @F4@",
+        "0 @I7@ INDI", "1 NAME Hannah /Older/", "1 SEX F", "1 FAMC @F4@", "1 FAMS @F6@",
+        "0 @I8@ INDI", "1 NAME Seth /Other/", "1 SEX M", "1 FAMS @F6@", "1 FAMC @F5@",
+        "0 @I9@ INDI", "1 NAME Jonas /Other/", "1 SEX M", "1 FAMS @F5@",
+        "0 @F1@ FAM", "1 HUSB @I2@", "1 CHIL @I1@",
+        "0 @F2@ FAM", "1 HUSB @I3@", "1 WIFE @I4@", "1 CHIL @I2@",
+        "0 @F3@ FAM", "1 HUSB @I5@", "1 CHIL @I2@",
+        "0 @F4@ FAM", "1 HUSB @I6@", "1 CHIL @I4@", "1 CHIL @I7@",
+        "0 @F5@ FAM", "1 HUSB @I9@", "1 CHIL @I5@", "1 CHIL @I8@",
+        "0 @F6@ FAM", "1 HUSB @I8@", "1 WIFE @I7@",
+        "0 TRLR",
+    ]
+    people = GedcomImport("\n".join(lines), Catalog(store.ws), "two-fathers.ged").people()
+    res = place(people, "@I1@", "0", store, {"importer": "gedcom", "file": "two-fathers.ged"})
+    assert res.assigned["@I3@"] == "0-MM"                         # the first family listed stays the recorded father
+    alt = store.load("0-M").data["research"]["alternate_parents"]
+    assert alt == [{"role": "father", "address": res.assigned["@I5@"], "status": "hypothesis", "basis": alt[0]["basis"]}]
+    assert "does not say which is biological" in alt[0]["basis"]
+    assert any("also names Noah Other as father" in c for c in res.conflicts)
+    ev = next(e for e in store.load("0-M").data["events"] if e["type"] == "residence")
+    assert ev["note"] == "Relation to Head of House: Stepson"

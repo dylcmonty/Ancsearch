@@ -331,14 +331,37 @@ LINEAGE = (  # key, title, which parent, which grandparent, step followed after 
 )
 
 
-def _chain(g: Graph, start: str | None, which: int) -> list[dict]:
+def alternate_parents(g: Graph, a: str) -> list[dict]:
+    """Other parents recorded for ``a`` (``research.alternate_parents``) that have a profile."""
+    if a not in g.nodes:
+        return []
+    out = []
+    for alt in (g.nodes[a].data.get("research") or {}).get("alternate_parents") or []:
+        b = g.aliases.get(str(alt.get("address")), str(alt.get("address")))
+        if b in g.nodes and alt.get("role") in ("father", "mother"):
+            out.append({"child": a, "role": alt["role"], "address": b, "status": alt.get("status", "hypothesis"),
+                        "basis": str(alt.get("basis") or "")})
+    return out
+
+
+def parents_using(g: Graph, a: str, use: dict[str, str] | None) -> tuple[str | None, str | None]:
+    """Recorded parents of ``a``, unless ``use`` picks one of its alternate parents (``{child: parent}``)."""
+    f, m = parents_of(g, a)
+    pick = (use or {}).get(a)
+    for alt in alternate_parents(g, a) if pick else []:
+        if alt["address"] == pick:
+            f, m = (pick, m) if alt["role"] == "father" else (f, pick)
+    return f, m
+
+
+def _chain(g: Graph, start: str | None, which: int, use: dict[str, str] | None = None) -> list[dict]:
     """``start`` and then each father (which=0) or mother (which=1), crossing ``descends_from`` gaps."""
     out, a, seen, gap = [], start, set(), ""
     while a and a in g.nodes and a not in seen:
         seen.add(a)
         out.append({**node_info(g, a), "gap": gap})
         gap = ""
-        nxt = parents_of(g, a)[which]
+        nxt = parents_using(g, a, use)[which]
         if not nxt and which == 0:
             anc = _anchor(g, a)
             if anc:
@@ -365,7 +388,7 @@ def _haplo(g: Graph, key: str, carriers: list[str | None], root: str) -> dict | 
             "detail": "; ".join(sub), "path": ref.get("candidate_path") or ""}
 
 
-def lineage(g: Graph, root: str = "0") -> dict:
+def lineage(g: Graph, root: str = "0", use: dict[str, str] | None = None) -> dict:
     """Four stacks for the Lineage view: through each parent, the father's-father and the
     mother's-mother style lines of both grandparents.
 
@@ -374,20 +397,36 @@ def lineage(g: Graph, root: str = "0") -> dict:
     profile on it records one: the father's Y, the father's mt, the mother's father's Y, the
     mother's mt.  A woman carries no Y, so the mother's father's line has a terminal only if that
     grandfather (or someone above him) has a recorded Y haplogroup.
+
+    ``use`` (``{child: parent}``) follows an alternate parent where one is recorded; ``choices``
+    lists every such fork on the four lines so the page can offer the switch.
     """
-    parents = parents_of(g, root)
-    lines = []
+    parents = parents_using(g, root, use)
+    lines, choices = [], []
+
+    def fork(a: str | None, roles: tuple[str, ...]) -> None:
+        for alt in alternate_parents(g, a) if a else []:
+            if alt["role"] in roles and not any(c["child"]["id"] == a and c["alternate"]["id"] == alt["address"] for c in choices):
+                rec = parents_of(g, a)[0 if alt["role"] == "father" else 1]
+                choices.append({"child": node_info(g, a), "role": alt["role"], "recorded": node_info(g, rec) if rec else None,
+                                "alternate": node_info(g, alt["address"]), "status": alt["status"], "basis": alt["basis"],
+                                "active": (use or {}).get(a) == alt["address"]})
+
+    fork(root, ("father", "mother"))
     for key, title, pi, gi, step, hap in LINEAGE:
         parent = parents[pi]
-        head = parents_of(g, parent)[gi] if parent else None
-        chain = _chain(g, head, step)
+        fork(parent, ("father", "mother"))
+        head = parents_using(g, parent, use)[gi] if parent else None
+        chain = _chain(g, head, step, use)
+        for c in chain:
+            fork(c["id"], ("father",) if step == 0 else ("mother",))
         # who shares this haplogroup besides the line itself (a woman carries no Y)
         extra = {"ff": [root if g.nodes[root].sex != "F" else None, parent], "fm": [parent],
                  "mf": [], "mm": [root, parent]}[key]
         carriers = extra + [c["id"] for c in chain]
         lines.append({"key": key, "title": title, "parent": node_info(g, parent) if parent else None,
                       "chain": chain, "terminal": _haplo(g, hap, carriers, root) if chain or parent else None})
-    return {"root": node_info(g, root), "lines": lines}
+    return {"root": node_info(g, root), "lines": lines, "choices": choices}
 
 
 # ------------------------------------------------------------------ vertical pedigree
@@ -517,10 +556,11 @@ def _matched_name(place: str, exact: bool, gaz: dict) -> str:
     return parts[0].title()
 
 
-def line_places(g: Graph, gaz: dict, root: str = "0") -> dict:
+def line_places(g: Graph, gaz: dict, root: str = "0", use: dict[str, str] | None = None) -> dict:
     """Birthplaces along the four lineage stacks, in generation order, with coordinates where known."""
     lines, missing = [], []
-    for line in lineage(g, root)["lines"]:
+    data = lineage(g, root, use)
+    for line in data["lines"]:
         people = []
         for n in ([line["parent"]] if line["parent"] else []) + line["chain"]:
             b = ((g.nodes[n["id"]].data.get("vitals") or {}).get("birth") or {})
@@ -533,4 +573,4 @@ def line_places(g: Graph, gaz: dict, root: str = "0") -> dict:
                 missing.append(place)
             people.append(row)
         lines.append({"key": line["key"], "title": line["title"], "shared_parent": line["key"] in ("fm", "mf"), "people": people})
-    return {"root": root, "lines": lines, "missing": missing}
+    return {"root": root, "lines": lines, "missing": missing, "choices": data["choices"]}

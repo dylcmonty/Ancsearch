@@ -295,3 +295,29 @@ people:
     assert "Search log" in page and "marriage index 1850-1870" in page and "to do" in page
     again = apply_findings(store.ws, f)                                 # a second run adds nobody
     assert again["created"] == [] and Catalog(store.ws).find(key="parish-book")
+
+
+def test_alternate_parent_lines(imported):
+    """Where a second father is recorded, the lineage can follow either and the frontier covers both."""
+    from ancsearch import tree
+    from ancsearch.research import frontier
+    from ancsearch.web import views
+    from ancsearch.web.app import create_app
+    store, _ = imported
+    p = store.load("0-M")                                  # recorded father 0-MM; alternate: the unconnected root 1
+    p.data.setdefault("research", {})["alternate_parents"] = [
+        {"role": "father", "address": "1", "status": "hypothesis", "basis": "second father in an import"}]
+    store.save("0-M", p.data)
+    g = tree.build(store)
+    d = views.lineage(g, "0")
+    assert d["lines"][0]["chain"][0]["id"] == "0-MM" and d["choices"][0]["active"] is False
+    assert d["choices"][0]["alternate"]["id"] == "1" and d["choices"][0]["recorded"]["id"] == "0-MM"
+    alt = views.lineage(g, "0", {"0-M": "1"})
+    assert alt["lines"][0]["chain"][0]["id"] == "1" and alt["choices"][0]["active"] is True
+    assert alt["lines"][1]["chain"][0]["id"] == "0-MF"                 # the mother's side is unchanged
+    row = next(r for r in frontier(g, "0") if r["address"] == "1")
+    assert row["via"] == "alternate father of 0-M"
+    c = create_app(store).test_client()
+    assert c.get("/api/lineage?use=0-M:1").get_json()["lines"][0]["chain"][0]["id"] == "1"
+    assert c.get("/api/map?use=0-M:1").get_json()["choices"][0]["active"] is True
+    assert "also recorded as father" in c.get("/p/0-M").get_data(as_text=True)

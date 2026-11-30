@@ -23,6 +23,7 @@
     <i class="sw bar mm"></i>mother's mother <i class="sw bar hy"></i>hypothesis <i class="sw bar ph"></i>placeholder <i class="sw bar di"></i>disputed
     <i class="sw gap"></i>research gap <i class="sw hap"></i>haplogroup</span>
 </div>
+<div id="choices" class="choices" hidden></div>
 <div id="strip"></div>
 <div id="cy" hidden></div>
 <div id="card" class="hovercard" hidden></div>
@@ -203,8 +204,26 @@ function hover(e) {
   card.style.left = x + 'px'; card.style.top = y + 'px';
 }
 
-fetch(`{{ url_for('api_lineage') }}?root=${encodeURIComponent(ROOT)}`).then(r => r.json()).then(d => {
-  linesData = d;
+// Where two parents are recorded for someone on a line, the page offers the switch and remembers it
+// (shared with the Map view).
+const USE_KEY = 'ancsearch.use.' + ROOT;
+const useParam = () => encodeURIComponent(localStorage.getItem(USE_KEY) || '');
+function showChoices(d) {
+  const box = document.getElementById('choices');
+  box.hidden = !d.choices.length;
+  box.innerHTML = d.choices.map((c, i) => `<div class="choice"><span>Two ${esc(c.role)}s are recorded for <b>${esc(c.child.name)}</b>:</span>
+    <button data-i="${i}" data-alt="0" class="${c.active ? '' : 'on'}">${esc(c.recorded ? c.recorded.name : 'unknown')} <small>recorded</small></button>
+    <button data-i="${i}" data-alt="1" class="${c.active ? 'on' : ''}" title="${esc(c.basis)}">${esc(c.alternate.name)} <small>alternate · ${esc(c.status)}</small></button></div>`).join('');
+  box.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const c = d.choices[+b.dataset.i], cur = Object.fromEntries((localStorage.getItem(USE_KEY) || '').split(',').filter(Boolean).map(p => p.split(':')));
+    if (b.dataset.alt === '1') cur[c.child.id] = c.alternate.id; else delete cur[c.child.id];
+    localStorage.setItem(USE_KEY, Object.entries(cur).map(p => p.join(':')).join(','));
+    fetch(`{{ url_for('api_lineage') }}?root=${encodeURIComponent(ROOT)}&use=${useParam()}`).then(r => r.json()).then(n => { linesData = n; showChoices(n); showLines(); });
+  };
+}
+fetch(`{{ url_for('api_lineage') }}?root=${encodeURIComponent(ROOT)}&use=${useParam()}`).then(r => r.json()).then(d => {
+  linesData = d; showChoices(d);
   cy = cytoscape({ container: document.getElementById('cy'), layout: { name: 'preset' }, style: STYLE,
                    wheelSensitivity: 0.25, minZoom: 0.05, maxZoom: 2.5 });
   cy.on('mouseover', 'node', hover);
