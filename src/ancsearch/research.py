@@ -182,7 +182,7 @@ def _same_person(d: dict, given: str, surname: str, birth: Any) -> bool:
     return hit and (not y1 or not y2 or abs(y1 - y2) <= 3)
 
 
-def _target(store: Store, pending: dict[str, dict], p: dict) -> tuple[str, bool]:
+def _target(store: Store, pending: dict[str, dict], p: dict, refs: dict[str, str]) -> tuple[str, bool]:
     """Address for a findings entry and whether it is new.  ``pending`` holds what this run has
     already written (or, in a dry run, would write), so one person named twice is found again."""
     def exists(a: str) -> bool:
@@ -195,7 +195,7 @@ def _target(store: Store, pending: dict[str, dict], p: dict) -> tuple[str, bool]
     rel, of = p.get("relation"), p.get("of")
     if rel not in ("sibling", "spouse", "child") or not of:
         raise ResearchError("give `address`, or `relation` (sibling | spouse | child) with `of`")
-    base = Address.parse(store.resolve(str(of)))
+    base = Address.parse(store.resolve(refs.get(str(of), str(of))))      # `of` may name an earlier entry's `ref`
     if rel == "sibling":
         make = lambda n: base.sibling(n)                                     # noqa: E731
     elif rel == "spouse":
@@ -269,10 +269,13 @@ def apply_findings(ws: Workspace, path: str | Path, *, dry_run: bool = False) ->
             rep["sources"].append(f"{sid} {key}")
         keymap[key] = sid
     pending: dict[str, dict] = {}
+    refs: dict[str, str] = {}
     for i, p in enumerate(doc.get("people") or []):
         label = p.get("address") or f"{p.get('relation')} of {p.get('of')}: {p.get('given')} {p.get('surname')}"
         try:
-            addr, new = _target(store, pending, p)
+            addr, new = _target(store, pending, p, refs)
+            if p.get("ref"):
+                refs[str(p["ref"])] = addr
             sex = p.get("sex") or ("M" if addr.endswith("M") else "F" if addr.endswith("F") else "U")
             if new and not (p.get("given") or p.get("surname")):
                 raise ResearchError("a new person needs a name")

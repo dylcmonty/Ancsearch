@@ -277,13 +277,15 @@ people:
     cites: [{source: parish-book, page: f. 12, quote: "Josiah son of Amos Example", supports: [birth]}]
     questions: ["Where was Amos baptised?"]
   - {relation: sibling, of: 0-MM, given: Josiah, surname: Example, sex: M, birth: {date: 1821}, cites: [{source: parish-book}]}
-  - {relation: sibling, of: 0-MM, given: Jos., surname: Example, death: {date: 1890}}
+  - {relation: sibling, of: 0-MM, given: Jos., surname: Example, death: {date: 1890}, ref: jos}
+  - {relation: spouse, of: jos, given: Hannah, surname: Sample, sex: F}
   - {address: 0-MMMM, birth: {date: 1791}, status: hypothesis, cites: [{source: nowhere}]}
 """)
     dry = apply_findings(store.ws, f, dry_run=True)
-    assert not store.exists("0-MMMM") and len(dry["created"]) == 2
+    assert not store.exists("0-MMMM") and len(dry["created"]) == 3
     rep = apply_findings(store.ws, f)
-    assert len(rep["created"]) == 2 and len(rep["updated"]) == 1 and len(rep["errors"]) == 1   # unknown source key
+    assert len(rep["created"]) == 3 and len(rep["updated"]) == 1 and len(rep["errors"]) == 1   # unknown source key
+    assert rep["created"][2].split()[0] == rep["created"][1].split()[0] + "S1"                 # spouse of the `ref` entry
     d = store.load("0-MMMM").data
     assert d["research"]["status"] == "documented" and d["vitals"]["birth"]["sources"]
     sib = store.load(rep["created"][1].split()[0]).data                # the two Josiah entries are one person

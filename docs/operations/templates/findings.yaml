@@ -37,3 +37,5 @@ people:
   - {relation: sibling, of: 0-MMF, given: Josiah, surname: Example, sex: M, birth: {date: 1842},
      status: hypothesis, cites: [{source: cousin-tree, evidence: "listed as brother"}]}
   # relation: sibling | spouse | child, with `of:` an address.  `union: 2` picks a later marriage for a child.
+  - {relation: sibling, of: 0-MMF, ref: hannah, given: Hannah, surname: Example, sex: F, birth: {date: 1845}}
+  - {relation: spouse, of: hannah, given: Seth, surname: Sample, sex: M}       # `of:` may name an earlier entry's `ref`

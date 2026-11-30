@@ -32,7 +32,7 @@ Phases 2 to 5 are not done once. Each record that names a parent opens a new per
 
 A findings file is plain YAML: the sources consulted, then the people they speak about. Applying it creates the missing profiles, adds citations, and fills blanks. It never overwrites: a different date or place becomes an `alternatives` entry, a different name becomes an alternative name, and `status` only moves up (`hypothesis` → `provisional` → `documented` → `proven`) unless the entry says `set_status: true`.
 
-People are addressed in two ways. A direct ancestor takes an address: an existing one, or the child's address plus `M` (father) or `F` (mother). Anyone else is described by relationship (`relation: sibling | spouse | child` with `of: <address>`), and the tool finds or allocates the address. The same person named in two files is matched on given name, surname and birth year, so a second round adds to the first instead of duplicating it.
+People are addressed in two ways. A direct ancestor takes an address: an existing one, or the child's address plus `M` (father) or `F` (mother). Anyone else is described by relationship (`relation: sibling | spouse | child` with `of: <address>`), and the tool finds or allocates the address; give an entry a `ref: <name>` and later entries in the same file can use that name in `of:` (a sibling's spouse, a sibling's children). The same person named in two files is matched on given name, surname and birth year, so a second round adds to the first instead of duplicating it.
 
 Keep findings files outside the workspace if you rebuild the workspace from imports: applying them again in name order reproduces the same tree.
 
