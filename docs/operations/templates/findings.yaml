@@ -1,0 +1,39 @@
+# A findings file: what one search session established.  Check with
+#   ancsearch research apply --dry-run <file>
+# and apply with `ancsearch research apply <file>`.  All names here are fictional.
+meta: {tag: R1-example-county, date: 2026-01-02, by: <human or tool name>}
+sources:                         # cited below by key; reuse a key for the same source in later files
+  death-register-1894:
+    title: "Example County Register of Deaths, 1894"
+    type: vital-record           # see SOURCE_TYPES in docs/profile-spec.md
+    evidence_class: documentary  # documentary | imported-tree | ai-hypothesis | personal-knowledge | …
+    repository: Example State Archives
+    url: https://archives.example/deaths/1894/12
+    file: saved/death-register-1894-p12.jpg     # optional saved copy, relative to this file
+  cousin-tree:
+    title: "Online family tree of a descendant (no sources given)"
+    type: family-tree
+    evidence_class: imported-tree
+people:
+  - address: 0-MMFM              # a direct ancestor: existing address, or the child's address + M / F
+    given: Amos
+    surname: Example
+    sex: M
+    birth: {date: abt 1810, place: "Old Town, Example County, Exampleland"}
+    death: {date: 12 Mar 1870, place: "Springfield, Example County, Exampleland"}
+    burial: {place: "Springfield Cemetery"}
+    alt_names: [{given: A., surname: Exampel}]
+    events:
+      - {type: marriage, date: 3 May 1838, place: "Example County", value: "with Ruth Sample"}
+      - {type: census, date: 1850, place: "Springfield", value: "farmer, age 40"}
+    status: provisional          # hypothesis | provisional | documented | proven | disputed
+    cites:
+      - {source: death-register-1894, page: "p. 12, line 4", quote: "Ruth Example, dau. of Amos & Ruth",
+         evidence: "names Amos as father of 0-MMF", supports: [birth]}
+    hypotheses: ["May be the Amos Example taxed in Old Town in 1836."]
+    questions: ["Where was Amos baptised?"]
+    conflicts: ["Birth 1810 (census) vs 1812 (gravestone)."]
+    searched: ["county death register 1890-1900 (found)", "will index 1860-1880 (not online)"]
+  - {relation: sibling, of: 0-MMF, given: Josiah, surname: Example, sex: M, birth: {date: 1842},
+     status: hypothesis, cites: [{source: cousin-tree, evidence: "listed as brother"}]}
+  # relation: sibling | spouse | child, with `of:` an address.  `union: 2` picks a later marriage for a child.

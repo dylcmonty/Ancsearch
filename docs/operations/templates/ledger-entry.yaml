@@ -1,0 +1,13 @@
+# One entry of research/ledger.yaml.  Written by `ancsearch research log`; shown by `ancsearch research ledger`.
+- id: L-000042                  # assigned in order
+  at: '2026-01-02T10:15:00'
+  who: [0-MMF]                  # addresses the search concerns (may be empty for a surname or place survey)
+  topic: parents of 0-MMF
+  source: county death register # where: a registry id from config/sources.yaml or a short name
+  query: "Ruth Example, 1890-1900, spellings Exampel / Exemple"
+  url: https://archives.example/deaths/search?name=example
+  outcome: hit                  # hit | partial | nothing | blocked | todo
+  note: "d. 3 May 1894; parents Amos and Ruth"
+  next: marriage of Amos and Ruth, about 1835-1840
+  by: <human or tool name>
+  closes: [L-000017]            # todo entries this search settles

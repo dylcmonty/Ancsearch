@@ -12,6 +12,7 @@ These rules apply to any AI agent (Claude Code, Codex, Gemini CLI, or a local mo
 | `genetics/samples/DNA-NNNNNN/` | Original DNA exports plus `sample.yaml` (metadata and derived summaries) |
 | `research/queue/` | Open tasks. Read this first |
 | `research/hypotheses/`, `research/conflicts/` | Unproven claims and contradictions |
+| `research/ledger.yaml` | Every search made: where, for whom, the outcome, and places still to look (`ancsearch research ledger`) |
 | `research/history/*.log.yaml` | Append-only log of what was done |
 | `indexes/` | Rebuildable cache. Never edit by hand |
 
@@ -27,7 +28,8 @@ These rules apply to any AI agent (Claude Code, Codex, Gemini CLI, or a local mo
 8. **Nothing leaves the machine without explicit human approval.** This covers uploads to GEDmatch, FTDNA, YFull, WikiTree, forums or any other service, and posting questions that include living people's details.
 9. **Respect source terms.** Check `config/sources.yaml` before you automate access. `access: manual` means a human downloads the record, and you work from the saved copy. Do not scrape sites whose terms forbid it (Ancestry, MyHeritage, FamilySearch, Find a Grave and similar).
 10. **Protect living people.** Do not search the open web for living relatives' contact details. Do not write living people's data into anything that will be shared.
-11. **Log your work.** At the end of a session, append a summary to `research/history/` (commands such as `place`, `rename` and `classify` log automatically). Update or close tasks in `research/queue/`.
+11. **Log your work, including what failed.** Record each search with `ancsearch research log`: a search that found nothing, or a source that refused access, is logged so the next session does not repeat it, and a record you could not reach is logged as a `todo` naming exactly what to pull.
+     At the end of a session, append a summary to `research/history/` (commands such as `place`, `rename` and `classify` log automatically). Update or close tasks in `research/queue/`.
 12. **Never commit workspace content to the Ancsearch repository.**
 
 ## 3. Recommended session loop
@@ -35,9 +37,13 @@ These rules apply to any AI agent (Claude Code, Codex, Gemini CLI, or a local mo
 ```text
 ancsearch validate                      # baseline: fix errors first
 cat research/queue/*.yaml               # pick a task
+ancsearch research frontier             # or: who still lacks a parent, a vital or a record
+ancsearch research ledger <addr>        # what was already searched for this person
 ancsearch profiles show <addr> --json   # read only what the task needs
 … research (docs/operations/) …
+ancsearch research log --who <addr> --source … --outcome hit|partial|nothing|blocked|todo
 save document -> sources/ via catalog, cite in profile, update status
+   (or write a findings file and `ancsearch research apply` it)
 ancsearch validate && ancsearch index rebuild
 log summary, update queue
 ```

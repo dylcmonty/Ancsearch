@@ -13,9 +13,12 @@ The work runs as a loop. Phases 1–3 establish what you have. Phase 4 borrows r
 | [5. Convergence](05-convergence.md) | Connect anchors to the main tree, top-down and bottom-up | `graft`, `alias`, merged profiles |
 | [6. Proof review](06-proof-review.md) | Apply the Genealogical Proof Standard; promote or demote | updated `research.status` |
 
+The [research loop](07-research-loop.md) is how phases 2 to 5 are repeated: it lists who still needs work (`research frontier`), remembers every search including the empty ones (`research log`), and applies what was found (`research apply`).
+
 ## Operating rules for every phase
 
-* **One session, one log.** Start by reading the newest file in `research/history/` and the open items in `research/queue/`. End by writing a session log ([template](templates/session-log.yaml)).
+* **One session, one log.** Start by reading the newest file in `research/history/`, the open items in `research/queue/` and the open leads in the ledger (`ancsearch research ledger --todo`). End by writing a session log ([template](templates/session-log.yaml)).
+* **Log the search, not only the find.** Every search goes into the ledger with its outcome, including `nothing` and `blocked`. See [the research loop](07-research-loop.md).
 * **Dry run first.** `rename`, `merge` and `graft` default to a dry run. Read the plan before you pass `--no-dry-run`.
 * **Cite or park.** A fact without a catalogued source goes under `research.hypotheses`, not into `vitals`.
 * **Nothing leaves the machine** (uploads, forum posts, emails to project administrators) without the owner's explicit approval. Draft the text; the human sends it.

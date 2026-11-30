@@ -156,6 +156,13 @@ a.src { font-size:11px; font-weight:500; background:var(--acc2); padding:0 6px; 
 
 .srcrow { display:grid; grid-template-columns:110px 1fr auto; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); }
 .srcrow:last-child { border-bottom:0; }
+.logrow { display:grid; grid-template-columns:74px 1fr auto; gap:14px; padding:10px 0; border-bottom:1px solid var(--line); font-size:14px; }
+.logrow:last-child { border-bottom:0; } .logrow .ttl { font-weight:600; } .logrow .when { font-size:12px; white-space:nowrap; }
+.logrow .out { align-self:start; text-align:center; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+  padding:3px 0; border-radius:4px; background:#3a3a3a; color:#d6d6d2; }
+.logrow.hit .out { background:var(--m); color:var(--on-acc); } .logrow.partial .out { background:#7d8f7d; color:#10160f; }
+.logrow.todo .out { background:var(--gap); color:#1c1404; } .logrow.todo.done .out { background:#3a3a3a; color:#d6d6d2; }
+.logrow.blocked .out { background:#6b3a30; color:#f3d5cc; } .logrow.nothing { opacity:.75; }
 .srcrow .sid { font-weight:600; font-family:ui-monospace, Menlo, monospace; font-size:13px; }
 .srcrow .ttl { font-weight:600; } .srcrow .right { text-align:right; display:flex; flex-direction:column; gap:4px; align-items:flex-end; }
 .hg { padding:12px 0; border-bottom:1px solid var(--line); } .hg:last-child { border-bottom:0; }

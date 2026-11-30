@@ -8,6 +8,7 @@ from .. import index as index_mod
 from ..paths import Address, AddressError
 from ..profiles import ProfileError, Store, blank, dump
 from ..sources import Catalog
+from ..research import Ledger
 from ..tree import build, generation_layout
 from . import views
 
@@ -162,7 +163,11 @@ def create_app(store: Store) -> Flask:
         }
         names = {a: g.nodes[a].name for a in g.nodes}
         f, m = views.parents_of(g, address)
-        return render_template("profile.html", p=p, rel=rel, names=names, cat=cat, nodes=g.nodes,
+        ledger = Ledger.of(store.ws)
+        closed = {c for e in ledger.entries() for c in (e.get("closes") or [])}
+        searches = [{**e, "open": e.get("outcome") == "todo" and e.get("id") not in closed}
+                    for e in ledger.for_address(address)]
+        return render_template("profile.html", p=p, rel=rel, names=names, cat=cat, nodes=g.nodes, searches=searches,
                                father=f, mother=m, unions=views.unions(g, address),
                                sibs=views.siblings(g, address), facts=views.timeline(g, address),
                                describe=p.address.describe(), yaml_text=dump(p.data),

@@ -246,3 +246,50 @@ def test_lineage_stacks(imported):
     assert lines["fm"]["terminal"]["value"] == "K1"              # the father's mt is his mother's line
     assert lines["mm"]["terminal"]["value"] == "H1"
     assert lines["mf"]["terminal"] is None                       # a mother carries no Y
+
+
+def test_research_loop(imported, tmp_path):
+    from ancsearch import tree
+    from ancsearch.research import Ledger, apply_findings, frontier
+    from ancsearch.sources import Catalog
+    store, _ = imported
+    lg = Ledger.of(store.ws)
+    a = lg.add(source="example-archive", outcome="todo", who=["0-MM"], topic="parents", next="county marriage index")
+    b = lg.add(source="example-archive", outcome="nothing", who=["0-MM"], query="marriage index 1850-1870", closes=[a["id"]])
+    assert (a["id"], b["id"]) == ("L-000001", "L-000002") and lg.open_leads() == []
+    lg.add(source="state census", outcome="todo", who=["0-MM"])
+    assert len(lg.open_leads()) == 1 and len(lg.for_address("0-MM")) == 3
+    rows = frontier(tree.build(store), "0", lg, Catalog(store.ws).data)
+    row = next(r for r in rows if r["address"] == "0-MM")
+    assert row["searches"] == 1 and row["open_leads"] == 1 and row["line"] == "ff"
+    (tmp_path / "page.txt").write_text("Baptised: Josiah son of Amos Example and Ruth his wife")
+    f = tmp_path / "R1-example.yaml"
+    f.write_text("""
+meta: {tag: R1-example, date: 2026-01-02}
+sources:
+  parish-book: {title: Example parish register, type: church-record, evidence_class: documentary, file: page.txt}
+people:
+  - address: 0-MMMM
+    given: Amos
+    surname: Example
+    birth: {date: abt 1790, place: "Springfield, Example County"}
+    status: documented
+    cites: [{source: parish-book, page: f. 12, quote: "Josiah son of Amos Example", supports: [birth]}]
+    questions: ["Where was Amos baptised?"]
+  - {relation: sibling, of: 0-MM, given: Josiah, surname: Example, sex: M, birth: {date: 1821}, cites: [{source: parish-book}]}
+  - {relation: sibling, of: 0-MM, given: Jos., surname: Example, death: {date: 1890}}
+  - {address: 0-MMMM, birth: {date: 1791}, status: hypothesis, cites: [{source: nowhere}]}
+""")
+    dry = apply_findings(store.ws, f, dry_run=True)
+    assert not store.exists("0-MMMM") and len(dry["created"]) == 2
+    rep = apply_findings(store.ws, f)
+    assert len(rep["created"]) == 2 and len(rep["updated"]) == 1 and len(rep["errors"]) == 1   # unknown source key
+    d = store.load("0-MMMM").data
+    assert d["research"]["status"] == "documented" and d["vitals"]["birth"]["sources"]
+    sib = store.load(rep["created"][1].split()[0]).data                # the two Josiah entries are one person
+    assert sib["vitals"]["death"]["date"] == "1890" and sib["vitals"]["birth"]["date"] == "1821"
+    from ancsearch.web.app import create_app
+    page = create_app(store).test_client().get("/p/0-MM?tab=research").get_data(as_text=True)
+    assert "Search log" in page and "marriage index 1850-1870" in page and "to do" in page
+    again = apply_findings(store.ws, f)                                 # a second run adds nobody
+    assert again["created"] == [] and Catalog(store.ws).find(key="parish-book")

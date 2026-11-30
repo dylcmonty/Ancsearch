@@ -22,11 +22,13 @@ prof = typer.Typer(no_args_is_help=True, help="Inspect profiles.")
 gen = typer.Typer(no_args_is_help=True, help="Genetic samples and haplogroups.")
 idx = typer.Typer(no_args_is_help=True, help="Search index.")
 exp = typer.Typer(no_args_is_help=True, help="Export.")
+res = typer.Typer(no_args_is_help=True, help="Research loop: frontier, search ledger, findings files.")
 app.add_typer(imp, name="import")
 app.add_typer(prof, name="profiles")
 app.add_typer(gen, name="genetics")
 app.add_typer(idx, name="index")
 app.add_typer(exp, name="export")
+app.add_typer(res, name="research")
 
 WS = typer.Option(None, "--workspace", "-w", envvar="ANCSEARCH_WORKSPACE",
                   help="Workspace directory (or set ANCSEARCH_WORKSPACE).")
@@ -438,6 +440,100 @@ def export_gedcom(out: Optional[Path] = None, include_living: bool = False, ws: 
     dest = out or store.ws.exports / "ancsearch-export.ged"
     dest.write_text(text, encoding="utf-8")
     typer.echo(dest)
+
+
+# ------------------------------------------------------------------ research loop
+LEDGER = typer.Option(None, "--ledger", envvar="ANCSEARCH_LEDGER",
+                      help="Ledger file (default: <workspace>/research/ledger.yaml).")
+
+
+def _ledger(store: Store, path: Optional[Path]):
+    from .research import Ledger
+    return Ledger(path) if path else Ledger.of(store.ws)
+
+
+@res.command("frontier")
+def research_frontier(root: str = "0", limit: int = typer.Option(40, help="Rows to show (0 = all)."),
+                      line: Optional[str] = typer.Option(None, help="Only one Lineage line: ff, fm, mf or mm."),
+                      ledger: Optional[Path] = LEDGER, ws: Optional[Path] = WS, as_json: bool = JSON):
+    """Direct ancestors that still need work, most pressing first."""
+    from . import tree
+    from .research import frontier
+    from .sources import Catalog
+    store = _store(ws)
+    rows = frontier(tree.build(store), store.resolve(root), _ledger(store, ledger), Catalog(store.ws).data)
+    if line:
+        rows = [r for r in rows if r["line"] == line]
+    rows = rows[:limit] if limit else rows
+    if as_json:
+        return _out(rows, True)
+    for r in rows:
+        typer.echo(f"{r['address']:<16} g{r['generation']:<2} {r['line'] or '--':<2} {r['status'][:5]:<5} "
+                   f"{(r['name'] + ' ' + r['years'])[:42]:<42} tried {r['searches']:<2} leads {r['open_leads']:<2} "
+                   f"needs: {', '.join(r['needs'])}")
+
+
+@res.command("log")
+def research_log(source: str = typer.Option(..., help="Where the search was made (registry id or a short name)."),
+                 outcome: str = typer.Option(..., help="hit | partial | nothing | blocked | todo"),
+                 who: list[str] = typer.Option([], help="Address the search concerns (repeat for several)."),
+                 topic: str = "", query: str = "", url: str = "", note: str = "",
+                 next: str = typer.Option("", help="What to try next."),
+                 by: str = "", closes: list[str] = typer.Option([], help="Ledger id of a todo this search settles."),
+                 ledger: Optional[Path] = LEDGER, ws: Optional[Path] = WS):
+    """Record one search: where, for whom, what came of it.  Log the empty and blocked ones too."""
+    from .research import Ledger, ResearchError
+    lg = Ledger(ledger) if ledger else _ledger(_store(ws), None)
+    try:
+        e = lg.add(source=source, outcome=outcome, who=who, topic=topic, query=query, url=url, note=note,
+                   next=next, by=by, closes=closes)
+    except ResearchError as err:
+        typer.secho(str(err), fg="red", err=True)
+        raise typer.Exit(2)
+    typer.echo(e["id"])
+
+
+@res.command("ledger")
+def research_ledger(address: Optional[str] = typer.Argument(None, help="Only searches about this person."),
+                    todo: bool = typer.Option(False, "--todo", help="Only open leads (places still to look)."),
+                    source: Optional[str] = typer.Option(None, help="Only this source."),
+                    ledger: Optional[Path] = LEDGER, ws: Optional[Path] = WS, as_json: bool = JSON):
+    """Show what has been searched, so the next round does not repeat it."""
+    from .research import Ledger
+    lg = Ledger(ledger) if ledger else _ledger(_store(ws), None)
+    rows = lg.open_leads() if todo else lg.entries()
+    if address:
+        rows = [e for e in rows if address in (e.get("who") or [])]
+    if source:
+        rows = [e for e in rows if source.lower() in str(e.get("source", "")).lower()]
+    if as_json:
+        return _out(rows, True)
+    for e in rows:
+        typer.echo(f"{e['id']} {str(e.get('at', ''))[:10]} {e['outcome']:<7} {','.join(e.get('who') or []) or '-':<14} "
+                   f"{e.get('source', '')}: {e.get('query') or e.get('topic') or ''}"
+                   + (f"  => {e['note']}" if e.get("note") else "") + (f"  [next: {e['next']}]" if e.get("next") else ""))
+
+
+@res.command("apply")
+def research_apply(files: list[Path] = typer.Argument(..., exists=True, dir_okay=False),
+                   dry_run: bool = typer.Option(False, "--dry-run", help="Check the files and report; change nothing."),
+                   ws: Optional[Path] = WS, as_json: bool = JSON):
+    """Apply findings files (people, facts, citations) to the profiles."""
+    from .research import apply_findings
+    store = _store(ws)
+    bad = 0
+    for f in files:
+        rep = apply_findings(store.ws, f, dry_run=dry_run)
+        bad += len(rep["errors"])
+        if as_json:
+            _out({"file": str(f), **rep}, True)
+            continue
+        typer.echo(f"{f.name}: {len(rep['created'])} new, {len(rep['updated'])} updated, {len(rep['sources'])} sources"
+                   + (" (dry run)" if dry_run else ""))
+        for e in rep["errors"]:
+            typer.secho(f"  error: {e}", fg="red", err=True)
+    if bad:
+        raise typer.Exit(1)
 
 
 @app.command()

@@ -39,7 +39,7 @@
   <a href="?tab=facts" data-tab="facts">Facts</a>
   <a href="?tab=sources" data-tab="sources">Sources <span class="n">{{ (d.sources or [])|length }}</span></a>
   {% if gen %}<a href="?tab=dna" data-tab="dna">DNA</a>{% endif %}
-  <a href="?tab=research" data-tab="research">Research {% set nr = (r.questions or [])|length + (r.conflicts or [])|length + (r.hypotheses or [])|length %}{% if nr %}<span class="n">{{ nr }}</span>{% endif %}</a>
+  <a href="?tab=research" data-tab="research">Research {% set nr = (r.questions or [])|length + (r.conflicts or [])|length + (r.hypotheses or [])|length + searches|selectattr('open')|list|length %}{% if nr %}<span class="n">{{ nr }}</span>{% endif %}</a>
   <a href="?tab=details" data-tab="details">Details</a>
 </nav>
 
@@ -113,8 +113,23 @@
       {% for key, lbl in [('questions','Open questions'),('conflicts','Conflicts'),('hypotheses','Hypotheses'),('searched','Already searched')] %}{% if r[key] %}
         <h3>{{ lbl }}</h3><ul>{% for q in r[key] %}<li>{{ q }}</li>{% endfor %}</ul>
       {% endif %}{% endfor %}
-      {% if not (r.questions or r.conflicts or r.hypotheses or r.searched) %}<p class="muted">Nothing recorded.</p>{% endif %}
+      {% if not (r.questions or r.conflicts or r.hypotheses or r.searched or searches) %}<p class="muted">Nothing recorded.</p>{% endif %}
     </div>
+    {% if searches %}
+    <div class="panel">
+      <h2>Search log <small class="muted">{{ searches|length }} entries · every search made for this person, including the empty ones</small></h2>
+      {% for e in searches|reverse %}
+      <div class="logrow {{ e.outcome }}{{ ' done' if e.outcome == 'todo' and not e.open }}">
+        <span class="out">{{ 'to do' if e.open else ('done' if e.outcome == 'todo' else e.outcome) }}</span>
+        <div><div class="ttl">{{ e.source }}{% if e.query or e.topic %}<span class="muted"> · {{ e.query or e.topic }}</span>{% endif %}</div>
+          {% if e.note %}<div>{{ e.note }}</div>{% endif %}
+          {% if e.next %}<div class="muted">Next: {{ e.next }}</div>{% endif %}
+          {% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer">{{ e.url|truncate(70, True) }}</a>{% endif %}</div>
+        <span class="muted when">{{ (e.at or '')[:10] }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
   </section>
 
   <section class="tab" id="tab-details">

@@ -1,6 +1,7 @@
 # Ancsearch source registry.
 #
 # access:  api | bulk | manual | search-only
+# how:     optional; the request patterns that were found to work, so the next session does not rediscover them
 # ai_use:  allowed | restricted | prohibited | unverified
 #   - "restricted"/"prohibited": automated or AI-driven collection is limited by the
 #     provider's terms; work only from records a human downloaded or exported.
@@ -108,6 +109,21 @@ sources:
     records: [book, county-history, directory, family-history]
     access: api
     notes: many digitised county histories and published genealogies
+    how: >-
+      Catalogue search: /advancedsearch.php?q=<query>&fl[]=identifier&fl[]=title&rows=50&output=json.
+      Search inside the text of every book: /services/search/beta/page_production/?service_backend=fts&user_query="<phrase>"&hits_per_page=20.
+      Plain text of one book for local grep: /download/<identifier>/<identifier>_djvu.txt.
+    ai_use: unverified
+    terms_checked: null
+  - id: wayback
+    name: Wayback Machine
+    url: https://web.archive.org/
+    tier: 1
+    coverage: {region: global}
+    records: [web-page, transcriptions]
+    access: api
+    notes: archived copies of pages that are gone, time out or refuse automated requests; cite the snapshot date
+    how: "Latest copy: /web/2/<url>.  Raw original bytes: /web/<timestamp>id_/<url>.  Snapshot list: /cdx/search/cdx?url=<url>&output=json."
     ai_use: unverified
     terms_checked: null
   - id: reclaim-the-records
@@ -137,6 +153,9 @@ sources:
     records: [family-tree, dna-project]
     access: api
     notes: read-only; collaborative one-world tree; profiles cite sources. Treat as imported-tree evidence.
+    how: >-
+      api.wikitree.com/api.php?action=searchPerson&FirstName=..&LastName=..&format=json, then action=getProfile&key=<ID>&fields=*
+      and action=getAncestors&key=<ID>&depth=5.  Rate limited: "Limit exceeded" means wait a minute.
     ai_use: unverified
     terms_checked: null
   - id: geonames
