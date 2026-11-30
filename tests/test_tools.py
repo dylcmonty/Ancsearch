@@ -62,10 +62,10 @@ def test_web_smoke(imported):
     assert r.status_code == 302 and store.exists("0-MMM")
     assert c.get("/search?q=Ruth").status_code == 200
     home = c.get("/").get_data(as_text=True)
-    assert 'class="pedigree"' in home and "/tree/0-M" in home      # pedigree is the home page
+    assert 'class="pedigree vertical"' in home and "/tree/0-M" in home      # pedigree is the home page
     ped = c.get("/tree/0-M?gens=5").get_data(as_text=True)
-    assert "/tree/0-MM" in ped
-    assert c.get("/family/0-M").status_code == 200
+    assert "/tree/0-MM" in ped and "vtoggle" in ped              # vertical tree, ancestors fold per person
+    assert c.get("/family/0-M").status_code == 302               # family view retired: goes to the person page
     assert c.get("/network").status_code == 200
     ppl = c.get("/people").get_data(as_text=True)
     assert "Example" in ppl and "/tree/0-MM" in ppl
@@ -222,7 +222,27 @@ def test_map_view(imported):
     c = create_app(store).test_client()
     assert c.get("/map").status_code == 200
     d = c.get("/api/map").get_json()
-    father = next(l for l in d["lines"] if l["side"] == "father")["people"][0]
+    father = next(l for l in d["lines"] if l["key"] == "ff")["people"][0]
     assert (father["id"], father["lat"], father["lon"], father["approx"]) == ("0-M", 40.0, -90.0, True)
     assert father["inferred"] is True and b"inferred" in c.get("/p/0-M").data
     assert c.get("/static/world.json").get_json()["land"]
+
+
+def test_lineage_stacks(imported):
+    from ancsearch.web.app import create_app
+    store, _ = imported
+    for a, hg in (("0-M", {"y": {"value": "R-M269", "status": "observed"}, "mt": {"value": "K1", "status": "observed"}}),
+                  ("0-F", {"mt": {"value": "H1", "status": "observed"}})):
+        p = store.load(a)
+        p.data["genetics"] = {"haplogroups": hg}
+        store.save(a, p.data)
+    c = create_app(store).test_client()
+    assert c.get("/lineage").status_code == 200 and c.get("/network").status_code == 200
+    d = c.get("/api/lineage").get_json()
+    lines = {l["key"]: l for l in d["lines"]}
+    assert list(lines) == ["ff", "fm", "mf", "mm"] and d["root"]["id"] == "0"
+    assert lines["ff"]["parent"]["id"] == "0-M" and lines["ff"]["chain"][0]["id"] == "0-MM"
+    assert lines["ff"]["terminal"]["value"] == "R-M269"          # the father's Y
+    assert lines["fm"]["terminal"]["value"] == "K1"              # the father's mt is his mother's line
+    assert lines["mm"]["terminal"]["value"] == "H1"
+    assert lines["mf"]["terminal"] is None                       # a mother carries no Y

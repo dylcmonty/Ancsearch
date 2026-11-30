@@ -28,8 +28,7 @@
 {% macro viewtabs(view, focus) -%}
   <div class="viewtabs">
     <a class="{{ 'on' if view == 'pedigree' }}" href="{{ url_for('pedigree', address=focus) }}">Pedigree</a>
-    <a class="{{ 'on' if view == 'family' }}" href="{{ url_for('family', address=focus) }}">Family</a>
-    <a class="{{ 'on' if view == 'network' }}" href="{{ url_for('network', focus=focus) }}">Whole tree</a>
+    <a class="{{ 'on' if view == 'network' }}" href="{{ url_for('network', focus=focus) }}">Lineage</a>
     <a class="{{ 'on' if view == 'map' }}" href="{{ url_for('map_view', focus=focus) }}">Map</a>
   </div>
 {%- endmacro %}

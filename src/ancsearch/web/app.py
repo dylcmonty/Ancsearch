@@ -43,21 +43,15 @@ def create_app(store: Store) -> Flask:
         if address == "0" and "0" not in g.nodes:
             return render_template("empty.html")
         a = _focus(address, g)
-        gens = max(3, min(6, request.args.get("gens", 4, type=int)))
-        cols = views.pedigree(g, a, gens)
-        kids = [c for u in views.unions(g, a) for c in u.children]
-        return render_template("pedigree.html", focus=a, cols=cols, gens=gens, nodes=g.nodes,
-                               kids=kids, view="pedigree")
+        return render_template("pedigree.html", focus=a, tree=views.ancestor_tree(g, a), nodes=g.nodes, view="pedigree",
+                               open=max(1, min(8, request.args.get("gens", 3, type=int))))
 
     @app.route("/family/<address>")
-    def family(address):
-        g = graph()
-        a = _focus(address, g)
-        f, m = views.parents_of(g, a)
-        return render_template("family.html", focus=a, nodes=g.nodes, father=f, mother=m,
-                               unions=views.unions(g, a), sibs=views.siblings(g, a), view="family")
+    def family(address):                       # the family view was retired; a person's relatives are on their page
+        return redirect(url_for("profile", address=address))
 
     @app.route("/network")
+    @app.route("/lineage")
     def network():
         return render_template("network.html", focus=request.args.get("focus", "0"), view="network",
                                root=request.args.get("root", "0"))
@@ -74,8 +68,15 @@ def create_app(store: Store) -> Flask:
         if root not in g.nodes:
             abort(404)
         gaz = views.load_gazetteer(store.ws.research / "places.yaml")
-        maternal = "surname" if request.args.get("maternal") == "surname" else "mt"
-        return jsonify(views.line_places(g, gaz, root, maternal))
+        return jsonify(views.line_places(g, gaz, root))
+
+    @app.route("/api/lineage")
+    def api_lineage():
+        g = graph()
+        root = store.resolve(request.args.get("root", "0"))
+        if root not in g.nodes:
+            abort(404)
+        return jsonify(views.lineage(g, root))
 
     @app.route("/network/all")
     def network_all():

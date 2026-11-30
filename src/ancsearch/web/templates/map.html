@@ -6,7 +6,8 @@
 <div class="treebar">
   {{ viewtabs(view, focus) }}
   <button id="fit">Fit</button>
-  <span class="legend"><i class="sw dot"></i>father's line <i class="sw dot fe"></i>mother's line <i class="sw dot ap"></i>region only or inferred
+  <span class="legend"><i class="sw dot"></i>father's father <i class="sw dot fm"></i>father's mother <i class="sw dot mf"></i>mother's father
+    <i class="sw dot mm"></i>mother's mother <i class="sw dot ap"></i>region only or inferred
     <i class="sw gap seg"></i>generations with no located birthplace in between</span>
 </div>
 <div class="mapwrap">
@@ -99,18 +100,18 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
       if (p.lat == null) { skipped++; return; }
       const x = px(p.lon), y = py(p.lat), last = located[located.length - 1];
       if (last && Math.abs(last.x - x) < 1e-6 && Math.abs(last.y - y) < 1e-6 && !skipped) { last.people.push(p); last.soft = last.soft && (p.approx || p.inferred); }
-      else located.push({ x, y, side: line.side, place: p.place, approx: p.approx, soft: p.approx || p.inferred, people: [p], skippedBefore: skipped });
+      else located.push({ x, y, side: line.key, place: p.place, approx: p.approx, soft: p.approx || p.inferred, people: [p], skippedBefore: skipped });
       skipped = 0;
     });
     located.forEach((gp, i) => {
       if (i) {                                             // route from the more recent birthplace to the earlier one
         const a = located[i - 1], seg = document.createElementNS(NS, 'line');
         seg.setAttribute('x1', a.x); seg.setAttribute('y1', a.y); seg.setAttribute('x2', gp.x); seg.setAttribute('y2', gp.y);
-        seg.setAttribute('class', `route ${line.side}${gp.skippedBefore ? ' skip' : ''}`); routes.appendChild(seg);
+        seg.setAttribute('class', `route ${line.key}${gp.skippedBefore ? ' skip' : ''}`); routes.appendChild(seg);
       }
       gp.el = document.createElementNS(NS, 'circle');
       gp.el.setAttribute('cx', gp.x); gp.el.setAttribute('cy', gp.y);
-      gp.el.setAttribute('class', `mark ${line.side}${gp.soft ? ' approx' : ''}`);
+      gp.el.setAttribute('class', `mark ${line.key}${gp.soft ? ' approx' : ''}`);
       gp.label = document.createElementNS(NS, 'text');
       const ys = gp.people.map(yr).filter(Boolean);
       gp.label.textContent = (gp.people[0].label || gp.place.split(',')[0]) + (ys.length ? ' · ' + (ys.length > 1 ? ys[ys.length - 1] + '–' + ys[0] : ys[0]) : '');
@@ -122,9 +123,10 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
       gp.people.forEach(p => p._g = groups.length);
       groups.push(gp);
     });
-    const n = line.people.length, loc = line.people.filter(p => p.lat != null).length;
-    html += `<h3>${line.side === 'father' ? "Father's line" : "Mother's line"} <span class="muted">${loc} of ${n} located</span></h3><ol class="${line.side}">` +
-      line.people.map(p => `<li class="${p.lat != null ? 'loc' : ''}" data-g="${p._g ?? ''}"><a href="{{ url_for('network') }}#${encodeURIComponent(p.id)}">${esc(p.name)}</a>
+    const shown = line.shared_parent ? line.people.slice(1) : line.people;      // a parent is listed once, under their own line
+    const loc = shown.filter(p => p.lat != null).length;
+    html += `<h3><i style="background:var(--${line.key})"></i>${esc(line.title)} <span class="muted">${loc} of ${shown.length} located</span></h3><ol class="${line.key}">` +
+      shown.map(p => `<li class="${p.lat != null ? 'loc' : ''}" data-g="${p._g ?? ''}"><a href="{{ url_for('network') }}#${encodeURIComponent(p.id)}">${esc(p.name)}</a>
         <span class="yr">${esc(yr(p))}</span><div class="pl">${p.place ? esc(p.place) + (p.lat == null ? ' <em>(not located)</em>' : p.approx ? ' <em>(region only)</em>' : '') + (p.inferred ? ' <em>(inferred)</em>' : '') : '<em>no birthplace recorded</em>'}</div></li>`).join('') + '</ol>';
   });
   if (d.missing.length) html += `<h3>Places to add</h3><p class="muted small">Add these to <code>research/places.yaml</code> in the workspace as <code>"place": [lat, lon]</code> to put them on the map.</p><ul class="missing">` +

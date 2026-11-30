@@ -1,75 +1,59 @@
 {% extends "base.html" %}
-{% from "_macros.html" import card, empty, viewtabs %}
+{% from "_macros.html" import card, viewtabs %}
 {% block title %}{{ nodes[focus].name }} · Tree{% endblock %}
 {% block mainclass %}wide{% endblock %}
+{# One person with their parents above them; ancestors beyond `open` generations start folded. #}
+{% macro vnode(t, depth) -%}
+<div class="vnode{{ ' shut' if depth >= open }}">
+  {%- if t.father or t.mother %}
+  <div class="vparents">
+    {%- if t.father %}{{ vnode(t.father, depth + 1) }}{% endif %}
+    {%- if t.mother %}{{ vnode(t.mother, depth + 1) }}{% endif %}
+  </div>
+  {%- endif %}
+  <div class="vcard{{ ' gap' if t.gap }}{{ ' root' if depth == 0 }}"{% if t.gap %} title="research gap: {{ t.gap }}"{% endif %}>
+    {%- if t.father or t.mother %}<button class="vtoggle" aria-label="Show or hide parents"></button>{% endif %}
+    {{ card(nodes, t.a, href=url_for('profile', address=t.a), cls='small' ~ (' focus' if depth == 0 else '')) }}
+    {%- if depth %}<a class="vroot" href="{{ url_for('pedigree', address=t.a) }}" title="Start the tree from this person">&#8962;</a>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
 {% block body %}
 {% set fp = nodes[focus] %}
 <div class="treehead">
   <div>
     <h1>{{ fp.name }} <small>{{ fp.lifespan() }}</small></h1>
     <div class="crumbs">
-      {% if focus != '0' %}<a href="{{ url_for('pedigree', address='0') }}">⌂ Home person</a> ·{% endif %}
+      {% if focus != '0' %}<a href="{{ url_for('pedigree', address='0') }}">&#8962; Home person</a> ·{% endif %}
       <a href="{{ url_for('profile', address=focus) }}">View profile</a>
     </div>
   </div>
   {{ viewtabs(view, focus) }}
-  <form class="gens" method="get">
-    <label>Generations
-      <select name="gens" onchange="this.form.submit()">
-        {% for n in range(3, 7) %}<option value="{{ n }}" {{ 'selected' if n == gens }}>{{ n }}</option>{% endfor %}
-      </select></label>
-  </form>
+  <span class="barset"><button id="expand">Expand all</button><button id="collapse">Collapse</button></span>
+  <span class="legend">&#9650; show a person's parents · &#9660; hide them · &#8962; start the tree from that person</span>
 </div>
 
-<div class="pedigree" id="ped" style="--gens: {{ gens }}">
-  {% if kids %}
-  <div class="pcol kids">
-      <div class="colhead">Children</div>
-      {% for c in kids[:8] %}{{ card(nodes, c, href=url_for('pedigree', address=c), cls='small') }}{% endfor %}
-      {% if kids|length > 8 %}<a class="more" href="{{ url_for('family', address=focus) }}">+{{ kids|length - 8 }} more</a>{% endif %}
-  </div>
-  {% endif %}
-  {% for col in cols %}
-  <div class="pcol gen{{ loop.index0 }}">
-    {% for s in col %}
-    <div class="slot" data-level="{{ s.level }}" data-index="{{ s.index }}">
-      {% if s.address %}
-        {{ card(nodes, s.address, href=url_for('pedigree', address=s.address),
-                cls=('focus' if s.level == 0 else '') ~ (' small' if s.level >= 3 else '')) }}
-        {% if s.more %}<a class="next" href="{{ url_for('pedigree', address=s.address) }}" title="Continue this line">›</a>{% endif %}
-      {% elif s.child and nodes.get(s.child) %}
-        {{ empty(s.role, s.child) }}
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-  {% endfor %}
-  <svg class="links" id="links"></svg>
-</div>
+<div class="pedigree vertical" id="ped"><div class="vtree">{{ vnode(tree, 0) }}</div></div>
 
 <script>
-// draw elbow connectors from each person to their parents
-function drawLinks(){
-  const ped = document.getElementById('ped'), svg = document.getElementById('links');
-  const box = ped.getBoundingClientRect();
-  svg.setAttribute('width', ped.scrollWidth); svg.setAttribute('height', ped.scrollHeight);
-  const slot = (l, i) => ped.querySelector(`.slot[data-level="${l}"][data-index="${i}"] .pcard`);
-  let d = '';
-  ped.querySelectorAll('.slot').forEach(s => {
-    const l = +s.dataset.level, i = +s.dataset.index, me = s.querySelector('.pcard');
-    if (!me) return;
-    const r = me.getBoundingClientRect();
-    const x0 = r.right - box.left + ped.scrollLeft, y0 = r.top + r.height / 2 - box.top + ped.scrollTop;
-    [0, 1].forEach(k => {
-      const p = slot(l + 1, i * 2 + k); if (!p) return;
-      const q = p.getBoundingClientRect();
-      const x1 = q.left - box.left + ped.scrollLeft, y1 = q.top + q.height / 2 - box.top + ped.scrollTop;
-      const xm = (x0 + x1) / 2;
-      d += `M${x0},${y0}H${xm}V${y1}H${x1}`;
-    });
-  });
-  svg.innerHTML = `<path d="${d}"/>`;
+const ped = document.getElementById('ped');
+function centre(el) {                    // keep a card in view, low in the window (ancestors grow upward)
+  const b = ped.getBoundingClientRect(), r = el.getBoundingClientRect();
+  ped.scrollLeft += r.left + r.width / 2 - (b.left + b.width / 2);
+  ped.scrollTop += r.bottom - (b.bottom - 36);
 }
-addEventListener('load', drawLinks); addEventListener('resize', drawLinks);
+ped.addEventListener('click', e => {
+  const t = e.target.closest('.vtoggle'); if (!t) return;
+  const node = t.closest('.vnode'), card = t.closest('.vcard');
+  const before = card.getBoundingClientRect();
+  node.classList.toggle('shut');
+  const after = card.getBoundingClientRect();           // hold the clicked card still while the tree reflows
+  ped.scrollLeft += after.left - before.left; ped.scrollTop += after.top - before.top;
+});
+const OPEN = {{ open }};
+function depthOf(n) { let d = 0; while ((n = n.parentElement.closest('.vnode'))) d++; return d; }
+document.getElementById('expand').onclick = () => { ped.querySelectorAll('.vnode').forEach(n => n.classList.remove('shut')); centre(ped.querySelector('.vcard.root')); };
+document.getElementById('collapse').onclick = () => { ped.querySelectorAll('.vnode').forEach(n => n.classList.toggle('shut', depthOf(n) >= OPEN)); centre(ped.querySelector('.vcard.root')); };
+addEventListener('load', () => centre(ped.querySelector('.vcard.root')));
 </script>
 {% endblock %}

@@ -322,6 +322,96 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bo
             "rows": {"father": len(top), "mother": len(bottom)}}
 
 
+# ------------------------------------------------------------------ lineage: four stacks
+LINEAGE = (  # key, title, which parent, which grandparent, step followed after that, haplogroup carried
+    ("ff", "Father's father's line", 0, 0, 0, "y"),
+    ("fm", "Father's mother's line", 0, 1, 1, "mt"),
+    ("mf", "Mother's father's line", 1, 0, 0, "y"),
+    ("mm", "Mother's mother's line", 1, 1, 1, "mt"),
+)
+
+
+def _chain(g: Graph, start: str | None, which: int) -> list[dict]:
+    """``start`` and then each father (which=0) or mother (which=1), crossing ``descends_from`` gaps."""
+    out, a, seen, gap = [], start, set(), ""
+    while a and a in g.nodes and a not in seen:
+        seen.add(a)
+        out.append({**node_info(g, a), "gap": gap})
+        gap = ""
+        nxt = parents_of(g, a)[which]
+        if not nxt and which == 0:
+            anc = _anchor(g, a)
+            if anc:
+                nxt, gap = anc[0], str(anc[1].get("gap") or "research gap")
+        a = nxt
+    return out
+
+
+def _haplo(g: Graph, key: str, carriers: list[str | None], root: str) -> dict | None:
+    """The haplogroup a line carries, read from the first profile on it that has one."""
+    found = [(a, ((g.nodes[a].data.get("genetics") or {}).get("haplogroups") or {}).get(key) or {})
+             for a in carriers if a and a in g.nodes]
+    found = [(a, h) for a, h in found if h.get("value")]
+    if not found:
+        return None
+    a, h = next(((a, h) for a, h in found if h.get("refined")), found[0])
+    ref = h.get("refined") or {}
+    sub = []
+    if ref.get("candidate"):
+        sub.append(f"candidate {ref['candidate']} ({ref.get('candidate_status', 'unconfirmed')})")
+    sub.append(f"{h.get('status', '')} on {a}".strip())
+    return {"kind": key, "value": str(ref.get("value") or h["value"]),
+            "label": f"{'Y-DNA' if key == 'y' else 'mtDNA'} {ref.get('value') or h['value']}",
+            "detail": "; ".join(sub), "path": ref.get("candidate_path") or ""}
+
+
+def lineage(g: Graph, root: str = "0") -> dict:
+    """Four stacks for the Lineage view: through each parent, the father's-father and the
+    mother's-mother style lines of both grandparents.
+
+    Each line has the parent, the grandparent that heads it (``chain[0]``) and then every earlier
+    father (Y lines) or mother (mt lines).  ``terminal`` is the haplogroup that line carries when a
+    profile on it records one: the father's Y, the father's mt, the mother's father's Y, the
+    mother's mt.  A woman carries no Y, so the mother's father's line has a terminal only if that
+    grandfather (or someone above him) has a recorded Y haplogroup.
+    """
+    parents = parents_of(g, root)
+    lines = []
+    for key, title, pi, gi, step, hap in LINEAGE:
+        parent = parents[pi]
+        head = parents_of(g, parent)[gi] if parent else None
+        chain = _chain(g, head, step)
+        # who shares this haplogroup besides the line itself (a woman carries no Y)
+        extra = {"ff": [root if g.nodes[root].sex != "F" else None, parent], "fm": [parent],
+                 "mf": [], "mm": [root, parent]}[key]
+        carriers = extra + [c["id"] for c in chain]
+        lines.append({"key": key, "title": title, "parent": node_info(g, parent) if parent else None,
+                      "chain": chain, "terminal": _haplo(g, hap, carriers, root) if chain or parent else None})
+    return {"root": node_info(g, root), "lines": lines}
+
+
+# ------------------------------------------------------------------ vertical pedigree
+def ancestor_tree(g: Graph, focus: str, depth: int = 60) -> dict:
+    """Nested ancestors of ``focus`` for the vertical pedigree; a ``descends_from`` anchor stands in
+    for a missing father and is marked ``gap``."""
+    def build(a: str, seen: frozenset, left: int, gap: str = "") -> dict:
+        node = {"a": a, "gap": gap, "father": None, "mother": None}
+        if left <= 0:
+            return node
+        f, m = parents_of(g, a)
+        fgap = ""
+        if not f:
+            anc = _anchor(g, a)
+            if anc:
+                f, fgap = anc[0], str(anc[1].get("gap") or "research gap")
+        if f and f in g.nodes and f not in seen:
+            node["father"] = build(f, seen | {f}, left - 1, fgap)
+        if m and m in g.nodes and m not in seen:
+            node["mother"] = build(m, seen | {m}, left - 1)
+        return node
+    return build(focus, frozenset({focus}), depth)
+
+
 # ------------------------------------------------------------------ local vertical tree
 def local_tree(g: Graph, focus: str, up: int = 3) -> dict:
     """Focus in the centre, ``up`` generations of ancestors above, children and grandchildren
@@ -427,15 +517,12 @@ def _matched_name(place: str, exact: bool, gaz: dict) -> str:
     return parts[0].title()
 
 
-def line_places(g: Graph, gaz: dict, root: str = "0", maternal: str = "mt") -> dict:
-    """Birthplaces along the two direct lines, in generation order, with coordinates where known."""
-    data = ancestor_lines(g, root, maternal)
+def line_places(g: Graph, gaz: dict, root: str = "0") -> dict:
+    """Birthplaces along the four lineage stacks, in generation order, with coordinates where known."""
     lines, missing = [], []
-    for side in ("father", "mother"):
+    for line in lineage(g, root)["lines"]:
         people = []
-        for n in sorted((x for x in data["nodes"] if x.get("side") == side), key=lambda x: x["col"]):
-            if n.get("waypoint"):
-                continue
+        for n in ([line["parent"]] if line["parent"] else []) + line["chain"]:
             b = ((g.nodes[n["id"]].data.get("vitals") or {}).get("birth") or {})
             place = str(b.get("place") or "")
             row = {**n, "place": place, "date": str(b.get("date") or ""), "inferred": bool(b.get("inferred"))}
@@ -445,5 +532,5 @@ def line_places(g: Graph, gaz: dict, root: str = "0", maternal: str = "mt") -> d
             elif place and place not in missing:
                 missing.append(place)
             people.append(row)
-        lines.append({"side": side, "people": people})
+        lines.append({"key": line["key"], "title": line["title"], "shared_parent": line["key"] in ("fm", "mf"), "people": people})
     return {"root": root, "lines": lines, "missing": missing}
