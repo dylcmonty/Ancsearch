@@ -53,6 +53,8 @@ const STYLE = [
   { selector: 'node.hap', style: { 'shape': 'round-tag', 'width': 186, 'height': 46, 'font-size': 10, 'text-max-width': 160, 'background-color': '#e7f6f3',
       'border-color': '#0d9488', 'border-width': 2, 'font-weight': 600, 'color': '#0b5d55' } },
   { selector: 'node.local', style: { 'width': 190, 'height': 56 } },
+  { selector: 'node.waypoint', style: { 'shape': 'round-rectangle', 'background-color': '#fff7ea', 'border-color': '#d97706',
+      'border-style': 'dashed', 'border-width': 1.5, 'color': '#7a4a05', 'font-style': 'italic' } },
   { selector: 'edge', style: { 'width': 1.4, 'line-color': '#a3adb6', 'curve-style': 'taxi',
       'taxi-direction': 'horizontal', 'target-arrow-shape': 'none' } },
   { selector: 'edge[kind = "gap"]', style: { 'line-style': 'dashed', 'line-dash-pattern': [8, 5], 'line-color': '#d97706',
@@ -77,7 +79,7 @@ function personEl(n, x, y, cls) {
 }
 function edgeEls(edges, cls) {
   return edges.map((e, i) => ({ group: 'edges', classes: cls || '',
-    data: { id: 'e' + i + ':' + e.source + '>' + e.target, ...e, label: e.label ? 'gap: ' + e.label.split(':')[0] : undefined } }));
+    data: { id: 'e' + i + ':' + e.source + '>' + e.target, ...e, label: e.label ? 'gap: ' + e.label.split(':')[0] : '' } }));
 }
 
 // Lines view: root at the far left, the father-to-father line in rows above it and the
@@ -97,7 +99,7 @@ function showLines() {
     chain.forEach((n, i) => {
       const r = Math.floor(i / perRow), k = i % perRow;
       rowOf[n.id] = side + r;
-      els.push(personEl(n, (k + 1) * COLW + 8, sign * (r + 0.72) * ROWH, ''));
+      els.push(personEl(n, (k + 1) * COLW + 8, sign * (r + 0.72) * ROWH, n.waypoint ? 'waypoint' : ''));
     });
     els.push({ group: 'nodes', classes: 'rowlabel', selectable: false, grabbable: false,
                data: { id: 'label:' + side, label: title + (term ? ' · ' + term.label.split(' ')[0] : '') },
@@ -119,7 +121,7 @@ function showLines() {
   cy.elements().remove(); cy.add(els); cy.add(edges);
   cy.fit(undefined, 28); if (cy.zoom() > 1) { cy.zoom(1); cy.center(); }
   document.getElementById('people').innerHTML =
-    d.nodes.map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');
+    d.nodes.filter(n => !n.waypoint).map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');
 }
 
 function showLocal(addr, push) {
@@ -140,7 +142,10 @@ function showLocal(addr, push) {
 function hover(e) {
   const d = e.target.data();
   let h;
-  if (d.hap) {
+  if (d.waypoint) {
+    h = `<div class="hc-name">${esc(d.waypoint.label)}</div><div class="muted">${esc(d.waypoint.when)}</div>` +
+        `<div class="hc-row">${esc(d.waypoint.detail)}</div><div class="hc-row"><span class="badge hypothesis">milestone in a research gap, not a known person</span></div>`;
+  } else if (d.hap) {
     h = `<div class="hc-name">${esc(d.hap.label)}</div><div class="hc-row">${esc(d.hap.detail)}</div>` +
         (d.hap.path ? `<div class="hc-row muted">${esc(d.hap.path)}</div>` : '');
   } else {
@@ -168,7 +173,7 @@ fetch(`{{ url_for('api_lines') }}?root=${encodeURIComponent(ROOT)}`).then(r => r
   cy.on('pan zoom', () => card.hidden = true);
   cy.on('tap', 'node', e => {
     const id = e.target.id(); card.hidden = true;
-    if (id.startsWith('hap:') || id.startsWith('label:')) return;
+    if (id.startsWith('hap:') || id.startsWith('label:') || id.startsWith('wp:')) return;
     if (mode === 'lines' || id !== localFocus) showLocal(id, true);
     else window.location = '/p/' + encodeURIComponent(id);
   });

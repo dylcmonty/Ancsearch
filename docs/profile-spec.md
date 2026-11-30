@@ -54,6 +54,8 @@ research:
     gap: ~2 generations (1690-1750)
     basis: Y-DNA subclade shared with documented descendants of 3-1
     sources: [SRC-000051]
+    waypoints:              # optional milestones inside the gap (not people), nearest first
+    - {label: Y-DNA branch ancestor, when: c. 1650-1700, detail: common ancestor of three tested lines}
 metadata:
   created: '2026-11-29'
   updated: '2026-11-29'

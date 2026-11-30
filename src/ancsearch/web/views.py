@@ -197,8 +197,9 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bo
     By default only those two chains are returned (plus the root): ``col`` is the position along
     the chain, ``lane`` is -1 for the father's line and +1 for the mother's, and the page wraps
     each chain into as many left-to-right rows as fit the window.  A ``research.descends_from``
-    link on the last person of a chain continues it across a dashed gap, and the root's Y / mt
-    haplogroups end the chains on dotted connectors.
+    link on the last person of a chain continues it across a dashed gap (its optional
+    ``waypoints`` become milestone markers inside the gap), and the root's Y / mt haplogroups end
+    the chains on dotted connectors.
 
     With ``branches=True`` every other direct ancestor is added too: each mother met along a
     father line (and each father met along a mother line) starts a new lane next to it;
@@ -206,6 +207,7 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bo
     """
     placed: dict[str, tuple[int, int]] = {}
     edges: list[dict] = []
+    waypoints: dict[str, dict] = {}
     father = lambda a: parents_of(g, a)[0]
     mother = lambda a: parents_of(g, a)[1]
 
@@ -222,8 +224,15 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bo
             if not nxt:
                 anc = _anchor(g, a)
                 if anc and anc[0] not in seen_here:
-                    edges.append({"source": a, "target": anc[0], "kind": "gap",
-                                  "label": str(anc[1].get("gap") or "gap")})
+                    prev, label = a, str(anc[1].get("gap") or "gap")
+                    for i, wp in enumerate(anc[1].get("waypoints") or []):   # milestones inside the gap
+                        wid = f"wp:{a}:{i}"
+                        waypoints[wid] = wp
+                        c += 1
+                        row.append((wid, c))
+                        edges.append({"source": prev, "target": wid, "kind": "gap", "label": label})
+                        prev, label = wid, ""
+                    edges.append({"source": prev, "target": anc[0], "kind": "gap", "label": label})
                     a, c = anc[0], c + 1
                     continue
                 break
@@ -231,7 +240,7 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bo
             a, c = nxt, c + 1
         subs = []
         for a, c in row if branches else ():
-            b = branch(a)
+            b = None if a in waypoints else branch(a)
             if b:
                 edges.append({"source": a, "target": b, "kind": "branch"})
                 subs.append((c, b))
@@ -263,6 +272,13 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bo
             dup.add(a)
             placed[a] = (c, lane)
             cols.append(c)
+            if a in waypoints:
+                wp = waypoints[a]
+                out_nodes.append({"id": a, "name": str(wp.get("label") or "?"), "years": str(wp.get("when") or ""),
+                                  "waypoint": {"label": str(wp.get("label") or ""), "when": str(wp.get("when") or ""),
+                                               "detail": str(wp.get("detail") or "")},
+                                  "col": c, "lane": lane, "side": side})
+                continue
             out_nodes.append({**node_info(g, a), "col": c, "lane": lane, "side": side})
 
     def chain_end(start, step):

@@ -167,6 +167,16 @@ def test_whole_tree_lines(imported):
     d = c.get("/api/lines").get_json()                               # default: the two direct lines only
     assert {n["id"] for n in d["nodes"]} == {"0", "0-M", "0-MM", "1", "0-F"}
     assert {n["id"]: n["side"] for n in d["nodes"]}["1"] == "father"
+    p = store.load("0-MM")
+    p.data["research"]["descends_from"][0]["waypoints"] = [{"label": "Y branch ancestor", "when": "c. 1700"}]
+    store.save("0-MM", p.data)
+    d = c.get("/api/lines").get_json()                               # a waypoint sits inside the gap
+    cols = {n["id"]: n["col"] for n in d["nodes"]}
+    assert cols["wp:0-MM:0"] == 3 and cols["1"] == 4
+    assert {"source": "wp:0-MM:0", "target": "1", "kind": "gap", "label": ""} in d["edges"]
+    assert {"source": "1", "target": "hap:y", "kind": "haplo"} in d["edges"]
+    del p.data["research"]["descends_from"][0]["waypoints"]
+    store.save("0-MM", p.data)
     d = c.get("/api/lines?branches=1").get_json()                    # every direct ancestor
     pos = {n["id"]: (n["col"], n["lane"]) for n in d["nodes"]}
     assert pos["0"] == (0, 0)
