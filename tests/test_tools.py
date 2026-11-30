@@ -164,7 +164,10 @@ def test_whole_tree_lines(imported):
                                           "mt": {"value": "H1", "status": "inferred"}}}
     store.save("0", p.data)
     c = create_app(store).test_client()
-    d = c.get("/api/lines").get_json()
+    d = c.get("/api/lines").get_json()                               # default: the two direct lines only
+    assert {n["id"] for n in d["nodes"]} == {"0", "0-M", "0-MM", "1", "0-F"}
+    assert {n["id"]: n["side"] for n in d["nodes"]}["1"] == "father"
+    d = c.get("/api/lines?branches=1").get_json()                    # every direct ancestor
     pos = {n["id"]: (n["col"], n["lane"]) for n in d["nodes"]}
     assert pos["0"] == (0, 0)
     assert pos["0-M"][1] < 0 < pos["0-F"][1]                       # father's side above, mother's below

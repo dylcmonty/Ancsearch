@@ -191,15 +191,18 @@ def _anchor(g: Graph, a: str) -> tuple[str, dict] | None:
     return None
 
 
-def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt") -> dict:
-    """Lay out every direct ancestor of ``root`` as horizontal lines.
+def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bool = False) -> dict:
+    """The two direct lines of ``root``: father-to-father (Y) above, mother-to-mother (mt) below.
 
-    The root sits at the far left.  The father's side fills the upper half: its top row is the
-    father-to-father (Y) line, and each mother met along a line starts a new row just below it.
-    The mother's side is the mirror image below the root: its bottom row follows mothers (the mt
-    line) and each father met starts a new row above it.  With ``maternal="surname"`` the mother's
-    side follows fathers as well.  A ``research.descends_from`` link on the last person of a row
-    continues that row across a dashed gap.  Columns are generations; rows are lanes.
+    By default only those two chains are returned (plus the root): ``col`` is the position along
+    the chain, ``lane`` is -1 for the father's line and +1 for the mother's, and the page wraps
+    each chain into as many left-to-right rows as fit the window.  A ``research.descends_from``
+    link on the last person of a chain continues it across a dashed gap, and the root's Y / mt
+    haplogroups end the chains on dotted connectors.
+
+    With ``branches=True`` every other direct ancestor is added too: each mother met along a
+    father line (and each father met along a mother line) starts a new lane next to it;
+    ``maternal="surname"`` then makes the mother's side follow fathers as well.
     """
     placed: dict[str, tuple[int, int]] = {}
     edges: list[dict] = []
@@ -227,7 +230,7 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt") -> dict:
             edges.append({"source": a, "target": nxt, "kind": "line"})
             a, c = nxt, c + 1
         subs = []
-        for a, c in row:
+        for a, c in row if branches else ():
             b = branch(a)
             if b:
                 edges.append({"source": a, "target": b, "kind": "branch"})
@@ -241,7 +244,7 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt") -> dict:
     out_nodes.append({**node_info(g, root), "col": 0, "lane": 0, "side": "root"})
     f, m = parents_of(g, root)
     top = block(f, 1, father, mother) if f else []
-    if maternal == "surname":
+    if maternal == "surname" and branches:
         bottom = block(m, 1, father, mother) if m else []
     else:
         bottom = block(m, 1, mother, father) if m else []

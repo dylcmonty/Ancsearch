@@ -9,13 +9,9 @@
 <div class="treebar">
   {{ viewtabs(view, focus) }}
   <span id="linesbar" class="barset">
-    <label>Mother's side follows <select id="maternal">
-      <option value="mt" {{ 'selected' if maternal != 'surname' }}>mothers (mt line)</option>
-      <option value="surname" {{ 'selected' if maternal == 'surname' }}>fathers (surnames)</option>
-    </select></label>
     <label>Find <input id="find" placeholder="name or address" size="16" list="people"></label>
     <datalist id="people"></datalist>
-    <button id="fit">Fit all</button>
+    <button id="fit">Fit</button>
     <a class="small" href="{{ url_for('network_all', focus=focus) }}">everyone (generation layout)</a>
   </span>
   <span id="localbar" class="barset" hidden>
@@ -31,10 +27,10 @@
 <div id="card" class="hovercard" hidden></div>
 <script>
 const ROOT = {{ root|tojson }};
-const COLW = 214, LANEH = 52, LW = 205, LH = 118;
+const COLW = 198, ROWH = 88, LW = 205, LH = 118;
 const card = document.getElementById('card');
 const linesbar = document.getElementById('linesbar'), localbar = document.getElementById('localbar');
-const maternal = document.getElementById('maternal'), upSel = document.getElementById('up');
+const upSel = document.getElementById('up');
 let cy, linesData = null, mode = 'lines', localFocus = null;
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -42,7 +38,7 @@ const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || ''
 
 const STYLE = [
   { selector: 'node', style: {
-      'shape': 'round-rectangle', 'width': 182, 'height': 40, 'label': 'data(label)', 'text-wrap': 'wrap',
+      'shape': 'round-rectangle', 'width': 178, 'height': 46, 'label': 'data(label)', 'text-wrap': 'wrap',
       'text-max-width': 172, 'font-size': 11, 'line-height': 1.25, 'text-valign': 'center', 'color': '#1d252c',
       'background-color': '#f1f3f4', 'border-width': 1.5, 'border-color': '#8a96a0' } },
   { selector: 'node[sex = "M"]', style: { 'background-color': '#edf4fc', 'border-color': '#3a78c2' } },
@@ -54,7 +50,7 @@ const STYLE = [
   { selector: 'node.focus', style: { 'width': 210, 'height': 60, 'font-size': 13, 'font-weight': 600,
       'overlay-color': '#2f7d4f', 'overlay-opacity': 0.14, 'overlay-padding': 7 } },
   { selector: 'node.hit', style: { 'overlay-color': '#f59e0b', 'overlay-opacity': 0.35, 'overlay-padding': 8 } },
-  { selector: 'node.hap', style: { 'shape': 'round-tag', 'width': 230, 'height': 46, 'background-color': '#e7f6f3',
+  { selector: 'node.hap', style: { 'shape': 'round-tag', 'width': 186, 'height': 46, 'font-size': 10, 'text-max-width': 160, 'background-color': '#e7f6f3',
       'border-color': '#0d9488', 'border-width': 2, 'font-weight': 600, 'color': '#0b5d55' } },
   { selector: 'node.local', style: { 'width': 190, 'height': 56 } },
   { selector: 'edge', style: { 'width': 1.4, 'line-color': '#a3adb6', 'curve-style': 'taxi',
@@ -62,9 +58,15 @@ const STYLE = [
   { selector: 'edge[kind = "gap"]', style: { 'line-style': 'dashed', 'line-dash-pattern': [8, 5], 'line-color': '#d97706',
       'width': 2.4, 'label': 'data(label)', 'font-size': 10, 'color': '#92400e', 'text-background-color': '#fff',
       'text-background-opacity': 1, 'text-background-padding': 2, 'text-rotation': 'none', 'text-margin-y': -10 } },
+  { selector: 'edge.inrow[kind = "gap"]', style: { 'text-margin-y': -33 } },
   { selector: 'edge[kind = "haplo"]', style: { 'line-style': 'dotted', 'line-color': '#0d9488', 'width': 2.4,
       'curve-style': 'straight' } },
   { selector: 'edge.vertical', style: { 'taxi-direction': 'downward' } },
+  { selector: 'edge.inrow', style: { 'curve-style': 'straight' } },
+  { selector: 'edge.wrap', style: { 'taxi-direction': 'vertical', 'taxi-turn': '50%', 'line-style': 'dashed', 'line-dash-pattern': [2, 4] } },
+  { selector: 'edge.wrap[kind = "gap"]', style: { 'line-dash-pattern': [8, 5] } },
+  { selector: 'node.rowlabel', style: { 'shape': 'rectangle', 'background-opacity': 0, 'border-width': 0, 'width': 190, 'height': 16,
+      'font-size': 10, 'font-weight': 600, 'color': '#68737d', 'events': 'no' } },
   { selector: 'edge[kind = "partner"]', style: { 'line-style': 'dashed', 'line-color': '#c4a4b8', 'curve-style': 'straight' } },
 ];
 
@@ -75,21 +77,49 @@ function personEl(n, x, y, cls) {
 }
 function edgeEls(edges, cls) {
   return edges.map((e, i) => ({ group: 'edges', classes: cls || '',
-    data: { id: 'e' + i + ':' + e.source + '>' + e.target, ...e } }));
+    data: { id: 'e' + i + ':' + e.source + '>' + e.target, ...e, label: e.label ? 'gap: ' + e.label.split(':')[0] : undefined } }));
 }
 
-function showLines(fitAll) {
+// Lines view: root at the far left, the father-to-father line in rows above it and the
+// mother-to-mother line in rows below it.  Each line runs left to right and wraps onto a new row
+// (further from the root) when it reaches the right edge, so both lines fit in one window.
+function showLines() {
   mode = 'lines'; localFocus = null; linesbar.hidden = false; localbar.hidden = true;
-  history.replaceState(null, '', location.pathname + location.search);
-  const d = linesData;
-  const els = d.nodes.map(n => personEl(n, n.col * COLW, n.lane * LANEH, n.side === 'root' ? 'root' : ''));
-  d.terminals.forEach(t => els.push({ group: 'nodes', classes: 'hap',
-    data: { id: t.id, label: t.label + '\n' + short(t.detail, 40), hap: t }, position: { x: t.col * COLW + 20, y: t.lane * LANEH } }));
-  cy.elements().remove(); cy.add(els); cy.add(edgeEls(d.edges));
-  if (fitAll) cy.fit(undefined, 30);
-  else cy.fit(cy.nodes().filter(n => (n.data('col') ?? 99) <= 4 && Math.abs(n.data('lane') ?? 99) <= 9), 40);
-  const dl = document.getElementById('people');
-  dl.innerHTML = d.nodes.map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');
+  const d = linesData, box = document.getElementById('cy');
+  const perRow = Math.max(3, Math.floor((box.clientWidth - 60 - COLW) / COLW));
+  const els = [], pos = {}, rowOf = {};
+  const root = d.nodes.find(n => n.side === 'root');
+  els.push(personEl(root, 0, 0, 'root'));
+  for (const [side, sign, title] of [['father', -1, "FATHER'S LINE"], ['mother', 1, "MOTHER'S LINE"]]) {
+    const chain = d.nodes.filter(n => n.side === side).sort((a, b) => a.col - b.col);
+    if (!chain.length) continue;
+    const term = d.terminals.find(t => t.kind === (side === 'father' ? 'y' : 'mt'));
+    chain.forEach((n, i) => {
+      const r = Math.floor(i / perRow), k = i % perRow;
+      rowOf[n.id] = side + r;
+      els.push(personEl(n, (k + 1) * COLW + 8, sign * (r + 0.72) * ROWH, ''));
+    });
+    els.push({ group: 'nodes', classes: 'rowlabel', selectable: false, grabbable: false,
+               data: { id: 'label:' + side, label: title + (term ? ' · ' + term.label.split(' ')[0] : '') },
+               position: { x: 0, y: sign * (0.72 * ROWH + 4) } });
+    if (term) {                       // haplogroup at the far right of the line's last row
+      let r = Math.floor((chain.length - 1) / perRow);
+      if ((chain.length - 1) % perRow === perRow - 1) r += 1;
+      rowOf[term.id] = side + r;
+      els.push({ group: 'nodes', classes: 'hap', data: { id: term.id, label: term.label + '\n' + short(term.detail, 34), hap: term },
+                 position: { x: perRow * COLW + 8, y: sign * (r + 0.72) * ROWH } });
+    }
+  }
+  const shown = new Set(els.map(e => e.data.id));
+  const edges = edgeEls(d.edges.filter(e => shown.has(e.source) && shown.has(e.target))).map(e => {
+    const a = rowOf[e.data.source], b = rowOf[e.data.target];
+    e.classes = !a ? 'fromroot' : (a !== b ? 'wrap' : 'inrow');
+    return e;
+  });
+  cy.elements().remove(); cy.add(els); cy.add(edges);
+  cy.fit(undefined, 28); if (cy.zoom() > 1) { cy.zoom(1); cy.center(); }
+  document.getElementById('people').innerHTML =
+    d.nodes.map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');
 }
 
 function showLocal(addr, push) {
@@ -129,7 +159,7 @@ function hover(e) {
   card.style.left = x + 'px'; card.style.top = y + 'px';
 }
 
-fetch(`{{ url_for('api_lines') }}?root=${encodeURIComponent(ROOT)}&maternal=${maternal.value}`).then(r => r.json()).then(d => {
+fetch(`{{ url_for('api_lines') }}?root=${encodeURIComponent(ROOT)}`).then(r => r.json()).then(d => {
   linesData = d;
   cy = cytoscape({ container: document.getElementById('cy'), layout: { name: 'preset' }, style: STYLE,
                    wheelSensitivity: 0.25, minZoom: 0.05, maxZoom: 2.5 });
@@ -138,21 +168,21 @@ fetch(`{{ url_for('api_lines') }}?root=${encodeURIComponent(ROOT)}&maternal=${ma
   cy.on('pan zoom', () => card.hidden = true);
   cy.on('tap', 'node', e => {
     const id = e.target.id(); card.hidden = true;
-    if (id.startsWith('hap:')) return;
+    if (id.startsWith('hap:') || id.startsWith('label:')) return;
     if (mode === 'lines' || id !== localFocus) showLocal(id, true);
     else window.location = '/p/' + encodeURIComponent(id);
   });
   const start = decodeURIComponent(location.hash.slice(1));
-  if (start) showLocal(start, false); else showLines(new URLSearchParams(location.search).get('fit') === 'all');
+  if (start) showLocal(start, false); else showLines();
 });
 window.addEventListener('popstate', () => {
   const a = decodeURIComponent(location.hash.slice(1));
-  if (a) showLocal(a, false); else showLines(false);
+  if (a) showLocal(a, false); else showLines();
 });
-document.getElementById('back').onclick = () => { history.pushState(null, '', location.pathname + location.search); showLines(false); };
-document.getElementById('fit').onclick = () => cy.fit(undefined, 30);
+document.getElementById('back').onclick = () => { history.pushState(null, '', location.pathname + location.search); showLines(); };
+document.getElementById('fit').onclick = () => cy.fit(undefined, 28);
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (cy && mode === 'lines') { cy.resize(); showLines(); } }, 200); });
 upSel.onchange = () => localFocus && showLocal(localFocus, false);
-maternal.onchange = () => { const u = new URL(location.href); u.searchParams.set('maternal', maternal.value); u.hash = ''; location = u; };
 document.getElementById('find').addEventListener('change', e => {
   const q = e.target.value.trim().toLowerCase(); if (!q || !cy) return;
   cy.nodes().removeClass('hit');

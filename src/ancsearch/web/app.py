@@ -60,7 +60,7 @@ def create_app(store: Store) -> Flask:
     @app.route("/network")
     def network():
         return render_template("network.html", focus=request.args.get("focus", "0"), view="network",
-                               root=request.args.get("root", "0"), maternal=request.args.get("maternal", "mt"))
+                               root=request.args.get("root", "0"))
 
     @app.route("/network/all")
     def network_all():
@@ -73,7 +73,7 @@ def create_app(store: Store) -> Flask:
         if root not in g.nodes:
             abort(404)
         maternal = "surname" if request.args.get("maternal") == "surname" else "mt"
-        return jsonify(views.ancestor_lines(g, root, maternal))
+        return jsonify(views.ancestor_lines(g, root, maternal, branches=request.args.get("branches") == "1"))
 
     @app.route("/api/local/<address>")
     def api_local(address):
