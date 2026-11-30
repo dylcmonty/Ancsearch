@@ -153,6 +153,7 @@ function hover(e) {
          <div><div class="hc-name">${esc(d.name)}</div><div class="muted">${esc(d.years)} <code>${esc(d.id)}</code></div></div></div>` +
         (d.birth ? `<div class="hc-row"><b>Born</b> ${esc(d.birth)}</div>` : '') +
         (d.death ? `<div class="hc-row"><b>Died</b> ${esc(d.death)}</div>` : '') +
+        (d.note ? `<div class="hc-row">${esc(d.note)}</div>` : '') +
         ((d.y || d.mt) ? `<div class="hc-row"><b>Haplogroups</b> ${d.y ? 'Y ' + esc(d.y) : ''} ${d.mt ? 'mt ' + esc(d.mt) : ''}</div>` : '') +
         `<div class="hc-row"><span class="badge ${esc(d.status)}">${esc(d.status)}</span> ${d.dna ? '<span class="badge dna">DNA</span>' : ''}</div>` +
         `<div class="hc-row muted small">${mode === 'lines' ? 'Click to open the local tree' : (d.id === localFocus ? 'Click to open the profile' : 'Click to centre here')}</div>`;

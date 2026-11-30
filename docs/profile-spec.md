@@ -92,3 +92,11 @@ A census page that names six household members is one catalog entry and one file
 | `documented` | Key facts cite original records |
 | `proven` | Meets the Genealogical Proof Standard (exhaustive search, citations, analysis, conflicts resolved, written conclusion) |
 | `disputed` | Credible evidence contradicts it |
+
+## Placeholder profiles
+
+When the number of generations in a gap is known or closely estimated, the missing people can be
+held by placeholder profiles: a name such as `Unknown <Surname>`, empty vitals,
+`research.status: hypothesis`, and the reasoning in `research.hypotheses` (the first entry is shown
+on the hover card). Fill the fields in as evidence turns up; if the count is still an estimate, keep
+a `descends_from` link at the top of the placeholder run and say so in its `gap` text.

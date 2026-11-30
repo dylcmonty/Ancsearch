@@ -175,7 +175,10 @@ def node_info(g: Graph, a: str) -> dict:
     v = p.data.get("vitals") or {}
     b, d = v.get("birth") or {}, v.get("death") or {}
     hg = (p.data.get("genetics") or {}).get("haplogroups") or {}
-    return {"id": a, "name": p.name, "years": p.lifespan(), "sex": p.sex, "status": p.status,
+    hyp = (p.data.get("research") or {}).get("hypotheses") or []
+    # a placeholder (no dates yet) explains itself with its first research hypothesis
+    note = str(hyp[0]) if hyp and not (b.get("date") or d.get("date")) else ""
+    return {"id": a, "name": p.name, "years": p.lifespan(), "sex": p.sex, "status": p.status, "note": note,
             "birth": " · ".join(str(x) for x in (b.get("date"), b.get("place")) if x),
             "death": " · ".join(str(x) for x in (d.get("date"), d.get("place")) if x),
             "y": (hg.get("y") or {}).get("value"), "mt": (hg.get("mt") or {}).get("value"),

@@ -170,6 +170,7 @@ def test_whole_tree_lines(imported):
     p = store.load("0-MM")
     p.data["research"]["descends_from"][0]["waypoints"] = [{"label": "Y branch ancestor", "when": "c. 1700"}]
     store.save("0-MM", p.data)
+    assert "note" in d["nodes"][0]                                   # placeholders explain themselves
     d = c.get("/api/lines").get_json()                               # a waypoint sits inside the gap
     cols = {n["id"]: n["col"] for n in d["nodes"]}
     assert cols["wp:0-MM:0"] == 3 and cols["1"] == 4
