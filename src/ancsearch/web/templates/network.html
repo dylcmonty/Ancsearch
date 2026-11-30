@@ -11,7 +11,6 @@
   <span id="linesbar" class="barset">
     <label>Find <input id="find" placeholder="name or address" size="16" list="people"></label>
     <datalist id="people"></datalist>
-    <button id="fit">Fit</button>
     <a class="small" href="{{ url_for('network_all', focus=focus) }}">everyone (generation layout)</a>
   </span>
   <span id="localbar" class="barset" hidden>
@@ -20,10 +19,11 @@
     <label>Generations up <select id="up"><option>2</option><option selected>3</option><option>4</option></select></label>
     <a id="openprofile" class="btn primary" href="#">Open profile</a>
   </span>
-  <span class="legend"><i class="sw m"></i>male <i class="sw f"></i>female <i class="sw dna"></i>DNA sample
-    <i class="sw hyp"></i>hypothesis <i class="sw gap"></i>research gap <i class="sw hap"></i>haplogroup</span>
+  <span class="legend"><i class="sw bar"></i>father's line <i class="sw bar fe"></i>mother's line <i class="sw bar hy"></i>hypothesis
+    <i class="sw bar ph"></i>placeholder <i class="sw bar di"></i>disputed <i class="sw gap"></i>research gap <i class="sw hap"></i>haplogroup</span>
 </div>
-<div id="cy" class="lines"></div>
+<div id="strip"></div>
+<div id="cy" hidden></div>
 <div id="card" class="hovercard" hidden></div>
 <script>
 const ROOT = {{ root|tojson }};
@@ -39,26 +39,26 @@ const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || ''
 const STYLE = [
   { selector: 'node', style: {
       'shape': 'round-rectangle', 'width': 178, 'height': 46, 'label': 'data(label)', 'text-wrap': 'wrap',
-      'text-max-width': 172, 'font-size': 11, 'line-height': 1.25, 'text-valign': 'center', 'color': '#1d252c',
-      'background-color': '#f1f3f4', 'border-width': 1.5, 'border-color': '#8a96a0' } },
-  { selector: 'node[sex = "M"]', style: { 'background-color': '#edf4fc', 'border-color': '#3a78c2' } },
-  { selector: 'node[sex = "F"]', style: { 'background-color': '#fcf0f5', 'border-color': '#c2457a' } },
-  { selector: 'node[?dna]', style: { 'border-width': 4, 'border-color': '#0d9488' } },
+      'text-max-width': 172, 'font-size': 11, 'line-height': 1.25, 'text-valign': 'center', 'color': '#f1f1ef',
+      'background-color': '#3f3f3f', 'border-width': 1.5, 'border-color': '#8d8d8d' } },
+  { selector: 'node[sex = "M"]', style: { 'border-color': '#a9c9a9' } },
+  { selector: 'node[sex = "F"]', style: { 'border-color': '#d9603f' } },
+  { selector: 'node[?dna]', style: { 'border-width': 4, 'border-color': '#ffffff' } },
   { selector: 'node[status = "hypothesis"]', style: { 'border-style': 'dashed' } },
-  { selector: 'node[status = "disputed"]', style: { 'border-style': 'dashed', 'border-color': '#b42318' } },
+  { selector: 'node[status = "disputed"]', style: { 'border-style': 'dotted', 'border-width': 2.5 } },
   { selector: 'node.root', style: { 'width': 200, 'height': 54, 'font-size': 13, 'font-weight': 600, 'border-width': 3 } },
   { selector: 'node.focus', style: { 'width': 210, 'height': 60, 'font-size': 13, 'font-weight': 600,
-      'overlay-color': '#2f7d4f', 'overlay-opacity': 0.14, 'overlay-padding': 7 } },
+      'overlay-color': '#ffffff', 'overlay-opacity': 0.12, 'overlay-padding': 7 } },
   { selector: 'node.hit', style: { 'overlay-color': '#f59e0b', 'overlay-opacity': 0.35, 'overlay-padding': 8 } },
   { selector: 'node.hap', style: { 'shape': 'round-tag', 'width': 186, 'height': 46, 'font-size': 10, 'text-max-width': 160, 'background-color': '#e7f6f3',
       'border-color': '#0d9488', 'border-width': 2, 'font-weight': 600, 'color': '#0b5d55' } },
   { selector: 'node.local', style: { 'width': 190, 'height': 56 } },
   { selector: 'node.waypoint', style: { 'shape': 'round-rectangle', 'background-color': '#fff7ea', 'border-color': '#d97706',
       'border-style': 'dashed', 'border-width': 1.5, 'color': '#7a4a05', 'font-style': 'italic' } },
-  { selector: 'edge', style: { 'width': 1.4, 'line-color': '#a3adb6', 'curve-style': 'taxi',
+  { selector: 'edge', style: { 'width': 1.4, 'line-color': '#8f8f8f', 'curve-style': 'taxi',
       'taxi-direction': 'horizontal', 'target-arrow-shape': 'none' } },
-  { selector: 'edge[kind = "gap"]', style: { 'line-style': 'dashed', 'line-dash-pattern': [8, 5], 'line-color': '#d97706',
-      'width': 2.4, 'label': 'data(label)', 'font-size': 10, 'color': '#92400e', 'text-background-color': '#fff',
+  { selector: 'edge[kind = "gap"]', style: { 'line-style': 'dashed', 'line-dash-pattern': [8, 5], 'line-color': '#e0a03c',
+      'width': 2.4, 'label': 'data(label)', 'font-size': 10, 'color': '#e0a03c', 'text-background-color': '#000',
       'text-background-opacity': 1, 'text-background-padding': 2, 'text-rotation': 'none', 'text-margin-y': -10 } },
   { selector: 'edge.inrow[kind = "gap"]', style: { 'text-margin-y': -33 } },
   { selector: 'edge[kind = "haplo"]', style: { 'line-style': 'dotted', 'line-color': '#0d9488', 'width': 2.4,
@@ -69,7 +69,7 @@ const STYLE = [
   { selector: 'edge.wrap[kind = "gap"]', style: { 'line-dash-pattern': [8, 5] } },
   { selector: 'node.rowlabel', style: { 'shape': 'rectangle', 'background-opacity': 0, 'border-width': 0, 'width': 190, 'height': 16,
       'font-size': 10, 'font-weight': 600, 'color': '#68737d', 'events': 'no' } },
-  { selector: 'edge[kind = "partner"]', style: { 'line-style': 'dashed', 'line-color': '#c4a4b8', 'curve-style': 'straight' } },
+  { selector: 'edge[kind = "partner"]', style: { 'line-style': 'dashed', 'line-color': '#777', 'curve-style': 'straight' } },
 ];
 
 function personEl(n, x, y, cls) {
@@ -82,52 +82,71 @@ function edgeEls(edges, cls) {
     data: { id: 'e' + i + ':' + e.source + '>' + e.target, ...e, label: e.label ? 'gap: ' + e.label.split(':')[0] : '' } }));
 }
 
-// Lines view: root at the far left, the father-to-father line in rows above it and the
-// mother-to-mother line in rows below it.  Each line runs left to right and wraps onto a new row
-// (further from the root) when it reaches the right edge, so both lines fit in one window.
+// Lines view, drawn as two strips: the root card at the far left, then the father's card with one
+// bar per earlier father above, and the mother's card with one bar per earlier mother below.  Bars
+// share one width, so the shorter line ends early and a dashed line carries it to its haplogroup tag.
+const strip = document.getElementById('strip'), cyBox = document.getElementById('cy');
+const FIGURE = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.6 3.6-7.6 8-7.6s8 3 8 7.6z"/></svg>';
+const byId = {};
 function showLines() {
-  mode = 'lines'; localFocus = null; linesbar.hidden = false; localbar.hidden = true;
-  const d = linesData, box = document.getElementById('cy');
-  const perRow = Math.max(3, Math.floor((box.clientWidth - 60 - COLW) / COLW));
-  const els = [], pos = {}, rowOf = {};
-  const root = d.nodes.find(n => n.side === 'root');
-  els.push(personEl(root, 0, 0, 'root'));
-  for (const [side, sign, title] of [['father', -1, "FATHER'S LINE"], ['mother', 1, "MOTHER'S LINE"]]) {
-    const chain = d.nodes.filter(n => n.side === side).sort((a, b) => a.col - b.col);
-    if (!chain.length) continue;
-    const term = d.terminals.find(t => t.kind === (side === 'father' ? 'y' : 'mt'));
-    chain.forEach((n, i) => {
-      const r = Math.floor(i / perRow), k = i % perRow;
-      rowOf[n.id] = side + r;
-      els.push(personEl(n, (k + 1) * COLW + 8, sign * (r + 0.72) * ROWH, n.waypoint ? 'waypoint' : ''));
-    });
-    els.push({ group: 'nodes', classes: 'rowlabel', selectable: false, grabbable: false,
-               data: { id: 'label:' + side, label: title + (term ? ' · ' + term.label.split(' ')[0] : '') },
-               position: { x: 0, y: sign * (0.72 * ROWH + 4) } });
-    if (term) {                       // haplogroup at the far right of the line's last row
-      let r = Math.floor((chain.length - 1) / perRow);
-      if ((chain.length - 1) % perRow === perRow - 1) r += 1;
-      rowOf[term.id] = side + r;
-      els.push({ group: 'nodes', classes: 'hap', data: { id: term.id, label: term.label + '\n' + short(term.detail, 34), hap: term },
-                 position: { x: perRow * COLW + 8, y: sign * (r + 0.72) * ROWH } });
-    }
-  }
-  const shown = new Set(els.map(e => e.data.id));
-  const edges = edgeEls(d.edges.filter(e => shown.has(e.source) && shown.has(e.target))).map(e => {
-    const a = rowOf[e.data.source], b = rowOf[e.data.target];
-    e.classes = !a ? 'fromroot' : (a !== b ? 'wrap' : 'inrow');
-    return e;
-  });
-  cy.elements().remove(); cy.add(els); cy.add(edges);
-  cy.fit(undefined, 28); if (cy.zoom() > 1) { cy.zoom(1); cy.center(); }
+  mode = 'lines'; localFocus = null; linesbar.hidden = false; localbar.hidden = true; cyBox.hidden = true; strip.hidden = false;
+  const d = linesData, root = d.nodes.find(n => n.side === 'root');
+  d.nodes.forEach(n => byId[n.id] = n);
+  const gaps = new Set(d.edges.filter(e => e.kind === 'gap').map(e => e.target));
+  const sides = ['father', 'mother'].map(side => ({ side, chain: d.nodes.filter(n => n.side === side).sort((a, b) => a.col - b.col),
+                                                     term: d.terminals.find(t => t.kind === (side === 'father' ? 'y' : 'mt')) }))
+                                    .filter(s => s.chain.length);
+  const rows = sides.map(({ side, chain, term }) => {
+    const head = chain[0], rest = chain.slice(1);
+    const bars = rest.map(n => (gaps.has(n.id) ? '<i class="s-gap" title="research gap"></i>' : '') +
+      `<button class="s-bar ${esc(n.status)}${n.note ? ' placeholder' : ''}${n.dna ? ' dna' : ''}" data-id="${esc(n.id)}" aria-label="${esc(n.name)} ${esc(n.years)}"></button>`).join('');
+    return `<div class="s-row ${side}" data-n="${rest.length}" data-g="${rest.filter(n => gaps.has(n.id)).length}">
+      <button class="s-card" data-id="${esc(head.id)}"><span class="s-av">${FIGURE}</span>
+        <span class="txt"><span class="nm">${esc(head.name)}</span><span class="yr">${esc(head.years)}</span></span></button>
+      <div class="s-bars">${bars}<i class="s-dash"></i></div>
+      ${term ? `<button class="s-tag" data-hap="${esc(term.kind)}">${esc(term.label.split(' ').slice(1).join(' ').split(/[\s(]/)[0])}</button>` : ''}</div>`;
+  }).join('');
+  strip.innerHTML = `<button class="s-root" data-id="${esc(root.id)}">${esc(root.name)}</button>
+    <div class="s-fork"><svg preserveAspectRatio="none"><path id="forkpath"/></svg></div>
+    <div class="s-rows">${rows}</div>
+    <div class="s-cap"><span>each bar is one generation · hover for the person, click to open their local tree</span>
+      <span>${sides.map(s => (s.side === 'father' ? "father's line " : "mother's line ") + s.chain.length).join(' · ')} generations</span></div>`;
+  sizeStrip();
   document.getElementById('people').innerHTML =
     d.nodes.filter(n => !n.waypoint).map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');
 }
+function sizeStrip() {            // one bar width for both lines, set by the longer one
+  const rows = [...strip.querySelectorAll('.s-row')]; if (!rows.length) return;
+  let bw = 26;
+  rows.forEach(r => {
+    const n = +r.dataset.n, g = +r.dataset.g, w = r.querySelector('.s-bars').clientWidth;
+    if (n) bw = Math.min(bw, (w - (n + g) * 3 - g * 12 - 2) / n);
+  });
+  bw = Math.max(3, Math.floor(bw * 10) / 10);
+  strip.querySelectorAll('.s-bar').forEach(b => b.style.width = bw + 'px');
+  rows.forEach(r => { const dash = r.querySelector('.s-dash'); dash.style.visibility = dash.clientWidth < 10 ? 'hidden' : 'visible'; });
+  const forkEl = strip.querySelector('.s-fork'), box = strip.querySelector('.s-rows').getBoundingClientRect();
+  forkEl.style.height = box.height + 'px';
+  const w = forkEl.clientWidth, mid = box.height / 2;
+  const ys = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 - box.top; });
+  document.getElementById('forkpath').setAttribute('d', `M0 ${mid} H${w / 2} ` + ys.map(y => `M${w / 2} ${mid} V${y} H${w}`).join(' '));
+}
+strip.addEventListener('mouseover', e => {
+  const el = e.target.closest('[data-id],[data-hap]'); if (!el) return;
+  const d = el.dataset.hap ? { hap: linesData.terminals.find(t => t.kind === el.dataset.hap) } : byId[el.dataset.id];
+  if (d) hover({ target: { data: () => d }, el });
+});
+strip.addEventListener('mouseout', e => { if (e.target.closest('[data-id],[data-hap]')) card.hidden = true; });
+strip.addEventListener('click', e => {
+  const el = e.target.closest('[data-id]'); if (!el) return;
+  card.hidden = true; if (!el.dataset.id.startsWith('wp:')) showLocal(el.dataset.id, true);
+});
 
 function showLocal(addr, push) {
   fetch(`{{ url_for('api_local', address='__A__') }}`.replace('__A__', encodeURIComponent(addr)) + '?up=' + upSel.value)
     .then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
       mode = 'local'; localFocus = d.focus; linesbar.hidden = true; localbar.hidden = false;
+      strip.hidden = true; cyBox.hidden = false; cy.resize();
       const f = d.nodes.find(n => n.id === d.focus);
       document.getElementById('localname').textContent = f ? `${f.name} ${f.years}` : d.focus;
       document.getElementById('openprofile').href = '/p/' + encodeURIComponent(d.focus);
@@ -159,9 +178,12 @@ function hover(e) {
         `<div class="hc-row muted small">${mode === 'lines' ? 'Click to open the local tree' : (d.id === localFocus ? 'Click to open the profile' : 'Click to centre here')}</div>`;
   }
   card.innerHTML = h; card.hidden = false;
-  const box = document.getElementById('cy').getBoundingClientRect(), p = e.renderedPosition || e.target.renderedPosition();
-  let x = box.left + p.x + 24 + window.scrollX, y = box.top + p.y + 12 + window.scrollY;
-  if (x + 300 > window.innerWidth + window.scrollX) x -= 340;
+  let x, y;
+  if (e.el) { const r = e.el.getBoundingClientRect(); x = r.left + r.width / 2 + 14 + window.scrollX; y = r.bottom + 10 + window.scrollY; }
+  else { const box = cyBox.getBoundingClientRect(), p = e.renderedPosition || e.target.renderedPosition();
+         x = box.left + p.x + 24 + window.scrollX; y = box.top + p.y + 12 + window.scrollY; }
+  if (x + 310 > window.innerWidth + window.scrollX) x -= 330;
+  if (e.el && y + card.offsetHeight > window.innerHeight + window.scrollY - 8) y = e.el.getBoundingClientRect().top + window.scrollY - card.offsetHeight - 10;
   card.style.left = x + 'px'; card.style.top = y + 'px';
 }
 
@@ -186,14 +208,15 @@ window.addEventListener('popstate', () => {
   if (a) showLocal(a, false); else showLines();
 });
 document.getElementById('back').onclick = () => { history.pushState(null, '', location.pathname + location.search); showLines(); };
-document.getElementById('fit').onclick = () => cy.fit(undefined, 28);
-let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (cy && mode === 'lines') { cy.resize(); showLines(); } }, 200); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (mode === 'lines') sizeStrip(); else if (cy) cy.resize(); }, 150); });
 upSel.onchange = () => localFocus && showLocal(localFocus, false);
 document.getElementById('find').addEventListener('change', e => {
-  const q = e.target.value.trim().toLowerCase(); if (!q || !cy) return;
-  cy.nodes().removeClass('hit');
-  const hits = cy.nodes().filter(n => n.id().toLowerCase() === q || (n.data('name') || '').toLowerCase().includes(q));
-  if (hits.nonempty()) { hits.addClass('hit'); cy.animate({ fit: { eles: hits, padding: 120 } }, { duration: 300 }); }
+  const q = e.target.value.trim().toLowerCase(); if (!q) return;
+  strip.querySelectorAll('.hit').forEach(b => b.classList.remove('hit'));
+  strip.querySelectorAll('[data-id]').forEach(b => {
+    const n = byId[b.dataset.id];
+    if (n && (n.id.toLowerCase() === q || (n.name || '').toLowerCase().includes(q) || `${n.name} ${n.years}`.toLowerCase() === q)) b.classList.add('hit');
+  });
 });
 </script>
 {% endblock %}
