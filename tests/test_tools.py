@@ -321,3 +321,25 @@ def test_alternate_parent_lines(imported):
     assert c.get("/api/lineage?use=0-M:1").get_json()["lines"][0]["chain"][0]["id"] == "1"
     assert c.get("/api/map?use=0-M:1").get_json()["choices"][0]["active"] is True
     assert "also recorded as father" in c.get("/p/0-M").get_data(as_text=True)
+
+
+def test_findings_name_a_placeholder(imported, tmp_path):
+    """A surname-only placeholder takes the researched name; a named person keeps theirs."""
+    from ancsearch.profiles import blank
+    from ancsearch.research import apply_findings
+    store, _ = imported
+    store.save("0-FM", blank("", "Sample", "M"), backup=False)          # placeholder: surname only, no vitals
+    f = tmp_path / "R1-names.yaml"
+    f.write_text("""
+sources:
+  reg: {title: Example parish register, type: church-record, evidence_class: documentary}
+people:
+  - {address: 0-FM, given: Amos, surname: Sample, birth: {date: 1935}, status: provisional, cites: [{source: reg}]}
+  - {address: 0-MM, given: Bill, surname: Example, cites: [{source: reg}]}
+""")
+    res = apply_findings(store.ws, f)
+    assert not res["errors"]
+    assert store.load("0-FM").name == "Amos Sample"
+    assert {"given": "", "surname": "Sample"} in store.load("0-FM").data["identity"]["alt_names"]
+    assert store.load("0-MM").name == "William Example"                  # not renamed
+    assert {"given": "Bill", "surname": "Example"} in store.load("0-MM").data["identity"]["alt_names"]

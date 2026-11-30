@@ -185,6 +185,8 @@ def test_second_father_and_event_notes(store):
         "0 @I1@ INDI", "1 NAME Alex /Example/", "1 SEX M", "1 BIRT", "2 DATE 1990", "1 FAMC @F1@",
         "0 @I2@ INDI", "1 NAME Thomas /Example/", "1 SEX M", "1 BIRT", "2 DATE 1960", "1 FAMC @F2@", "1 FAMC @F3@", "1 FAMS @F1@",
         "1 RESI", "2 DATE 1970", "2 PLAC Springfield", "2 NOTE Relation to Head of House: Stepson",
+        "1 MARR", "2 DATE 4 MAY 1985", "2 PLAC Example County", "1 BIRT", "2 DATE 1961", "2 PLAC Shelbyville",
+        "1 DEAT", "2 DATE 2001", "2 NOTE Age at death: 41",
         "0 @I3@ INDI", "1 NAME William /Example/", "1 SEX M", "1 BIRT", "2 DATE 1930", "1 FAMS @F2@",
         "0 @I4@ INDI", "1 NAME Ruth /Older/", "1 SEX F", "1 BIRT", "2 DATE 1932", "1 FAMS @F2@", "1 FAMC @F4@",
         "0 @I5@ INDI", "1 NAME Noah /Other/", "1 SEX M", "1 BIRT", "2 DATE 1928", "1 FAMS @F3@", "1 FAMC @F5@",
@@ -209,3 +211,9 @@ def test_second_father_and_event_notes(store):
     assert any("also names Noah Other as father" in c for c in res.conflicts)
     ev = next(e for e in store.load("0-M").data["events"] if e["type"] == "residence")
     assert ev["note"] == "Relation to Head of House: Stepson"
+    d = store.load("0-M").data
+    # a marriage written on the person, a second birth record and a note on the death are all kept
+    assert {"type": "marriage", "date": "4 MAY 1985", "place": "Example County"} in d["events"]
+    assert d["vitals"]["birth"]["date"] == "1960"
+    assert d["vitals"]["birth"]["alternatives"] == [{"date": "1961", "place": "Shelbyville", "from": "two-fathers.ged"}]
+    assert d["vitals"]["death"]["note"] == "Age at death: 41"

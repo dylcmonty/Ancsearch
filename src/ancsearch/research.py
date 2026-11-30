@@ -292,7 +292,8 @@ def apply_findings(ws: Workspace, path: str | Path, *, dry_run: bool = False) ->
             old = ident.get("name") or {}
             given, surname = str(p.get("given") or old.get("given") or ""), str(p.get("surname") or old.get("surname") or "")
             if (old.get("given") or "", old.get("surname") or "") != (given, surname):
-                if p.get("rename") or not (old.get("given") or old.get("surname")):
+                # a placeholder (no given name, no vitals) takes the name the research found
+                if p.get("rename") or _is_placeholder(d) or not (old.get("given") or old.get("surname")):
                     if old.get("given") or old.get("surname"):
                         ident.setdefault("alt_names", []).append({"given": old.get("given") or "", "surname": old.get("surname") or ""})
                     ident["name"] = {**old, "given": given, "surname": surname}

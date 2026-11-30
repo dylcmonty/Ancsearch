@@ -180,9 +180,12 @@ def merge_into(data: dict, x: Person, provenance: dict) -> list[str]:
             conflicts.append(f"{k} year {cy} vs {ny} ({provenance.get('importer')})")
             cur.setdefault("alternatives", []).append(v | {"from": provenance.get("importer")})
         else:
-            for f in ("date", "place"):
+            for f in ("date", "place", "note"):
                 if not cur.get(f) and v.get(f):
                     cur[f] = v[f]
+            for alt in v.get("alternatives") or []:
+                if alt not in cur.setdefault("alternatives", []):
+                    cur["alternatives"].append(alt)
             for s in v.get("sources", []):
                 if s not in cur.setdefault("sources", []):
                     cur["sources"].append(s)
@@ -193,6 +196,10 @@ def merge_into(data: dict, x: Person, provenance: dict) -> list[str]:
         if key not in seen:
             evs.append(e)
             seen.add(key)
+        elif e.get("note"):                      # the same event again, now with detail: keep the detail
+            for old in evs:
+                if (old.get("type"), str(old.get("date")), old.get("place"), old.get("value")) == key and not old.get("note"):
+                    old["note"] = e["note"]
     for c in x.citations:
         add_citation(data, c)
     if ident.get("living", "unknown") == "unknown" and x.living != "unknown":

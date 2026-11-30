@@ -178,6 +178,7 @@ class GedcomImport:
     # ---- persons ---------------------------------------------------------
     def people(self) -> dict[str, Person]:
         people: dict[str, Person] = {}
+        own: dict[str, list[dict]] = {}          # marriages recorded on the person, added after the family ones
         for xref, n in self.indi.items():
             names = n.all("NAME")
             primary = split_name(names[0]) if names else {"given": "", "surname": ""}
@@ -188,23 +189,31 @@ class GedcomImport:
             x.alt_names = [split_name(a) for a in names[1:]]
             all_cites: list[dict] = []
             for tag, key in VITAL_MAP.items():
-                ev = n.first(tag)
-                if ev is None or key in x.vitals:
-                    continue
-                c = self.cites(ev, key)
-                all_cites += c
-                v = {"date": ev.val("DATE") or None, "place": ev.val("PLAC") or None}
-                if c:
-                    v["sources"] = sorted({ci["id"] for ci in c})
-                if tag == "CREM":
-                    v["type"] = "cremation"
-                x.vitals[key] = {k: val for k, val in v.items() if val}
+                for ev in n.all(tag):
+                    c = self.cites(ev, key)
+                    all_cites += c
+                    v = {"date": ev.val("DATE") or None, "place": ev.val("PLAC") or None,
+                         "note": _notes(ev) or None}
+                    if c:
+                        v["sources"] = sorted({ci["id"] for ci in c})
+                    if tag == "CREM":
+                        v["type"] = "cremation"
+                    v = {k: val for k, val in v.items() if val}
+                    if key not in x.vitals:
+                        x.vitals[key] = v
+                    elif (v.get("date"), v.get("place")) != (x.vitals[key].get("date"), x.vitals[key].get("place")) \
+                            and (v.get("date") or v.get("place")):
+                        # a second record of the same event: keep it as an alternative, never drop it
+                        alt = {"date": v.get("date"), "place": v.get("place"), "from": self.file_label or "gedcom"}
+                        alts = x.vitals[key].setdefault("alternatives", [])
+                        if alt not in alts:
+                            alts.append({k: val for k, val in alt.items() if val})
             for c in n.children:
                 if c.tag in EVENT_MAP:
                     e = {"type": EVENT_MAP[c.tag], "date": c.val("DATE") or None,
                          "place": c.val("PLAC") or None, "value": c.text() or c.val("TYPE") or None,
                          # record detail kept by the exporting site: occupation, relation to head of household…
-                         "note": "; ".join(x.text() for x in c.all("NOTE") if not x.value.startswith("@")) or None}
+                         "note": _notes(c) or None}
                     if c.tag == "EVEN" and c.val("TYPE"):
                         e["value"] = f"{c.val('TYPE')}: {c.text()}".strip(": ")
                     cc = self.cites(c, e["type"])
@@ -212,6 +221,16 @@ class GedcomImport:
                     if cc:
                         e["sources"] = sorted({ci["id"] for ci in cc})
                     x.events.append({k: v for k, v in e.items() if v})
+                elif c.tag in ("MARR", "DIV"):
+                    # some sites export a marriage on the person instead of (or as well as) on the family
+                    e = {"type": "marriage" if c.tag == "MARR" else "divorce", "date": c.val("DATE") or None,
+                         "place": c.val("PLAC") or None, "note": _notes(c) or None}
+                    cc = self.cites(c, e["type"])
+                    all_cites += cc
+                    if cc:
+                        e["sources"] = sorted({ci["id"] for ci in cc})
+                    if e["date"] or e["place"]:
+                        own.setdefault(xref, []).append({k: v for k, v in e.items() if v})
             all_cites += self.cites(n, "person")
             for o in n.all("OBJE"):
                 obj = self.obje.get(o.value) if o.value.startswith("@") else o
@@ -287,6 +306,14 @@ class GedcomImport:
                         setattr(c, role, par)
                     else:
                         c.extra.setdefault("alternate_parents", []).append({"role": role, "ref": par, "kind": ""})
+        for xref, evs in own.items():
+            have = {(e.get("type"), _datekey(e.get("date"))) for e in people[xref].events}
+            for e in evs:
+                if (e["type"], _datekey(e.get("date"))) not in have or not e.get("date"):
+                    if not any(e.get("date") == o.get("date") and e.get("place") == o.get("place") and e["type"] == o.get("type")
+                               for o in people[xref].events):
+                        people[xref].events.append(e)
+                        have.add((e["type"], _datekey(e.get("date"))))
         return people
 
     def find(self, query: str) -> list[str]:
@@ -303,6 +330,15 @@ class GedcomImport:
                     out.append(xref)
                     break
         return out
+
+
+def _notes(node: Node) -> str:
+    """Inline NOTE text under an event (not pointers to shared note records)."""
+    return "; ".join(t.text() for t in node.all("NOTE") if not t.value.startswith("@"))
+
+
+def _datekey(date: str | None) -> str:
+    return re.sub(r"\s+", " ", str(date or "").strip().lower())
 
 
 def _living(x: Person):

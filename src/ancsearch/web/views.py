@@ -116,7 +116,7 @@ def timeline(g: Graph, a: str) -> list[Fact]:
             continue
         facts.append(Fact(parse_date(v.get("date")), str(v.get("date") or ""),
                           VITAL_LABEL.get(k, k.replace("_", " ").title()),
-                          str(v.get("place") or ""), sources=list(v.get("sources") or [])))
+                          str(v.get("place") or ""), str(v.get("note") or ""), sources=list(v.get("sources") or [])))
     for e in d.get("events") or []:
         detail = "; ".join(str(x) for x in (e.get("value") or e.get("description"), e.get("note")) if x)
         facts.append(Fact(parse_date(e.get("date")), str(e.get("date") or ""),
