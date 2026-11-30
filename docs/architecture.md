@@ -36,7 +36,7 @@ consumer exports (GEDCOM, 23andMe, vCard, DNA) ──importers──► profiles
 | `validate.py` | Grammar, references, chronology |
 | `maintenance.py` | Safe branch rename, duplicate merge, and branch graft |
 | `export/gedcom.py` | GEDCOM 5.5.1 export |
-| `web/` | Pedigree, family and whole-tree views (Cytoscape.js), profile view/edit, source viewer with highlights, search. The whole tree shows only the two direct lines: the root at the far left, the father-to-father (Y) line in rows above it and the mother-to-mother (mt) line in rows below, each running left to right and wrapping to fit the window, with `research.descends_from` links bridging research gaps and the root's Y/mt haplogroups at the far right on dotted connectors. Hover shows a person card; clicking opens a vertical local tree centred on that person. |
+| `web/` | Pedigree, family and whole-tree views (Cytoscape.js), profile view/edit, source viewer with highlights, search. The whole tree shows only the two direct lines as two strips: the root card at the far left, then the father's card followed by one bar per earlier father (Y line), and below it the mother's card followed by one bar per earlier mother (mt line). Bars share one width, so the shorter line ends early and a dashed line carries it to its haplogroup tag at the far right; `research.descends_from` links show as a gap marker between bars. Hover shows a person card; clicking opens a vertical local tree centred on that person. |
 | `cli.py` | `ancsearch` command (Typer) |
 
 ## Workspace layout
