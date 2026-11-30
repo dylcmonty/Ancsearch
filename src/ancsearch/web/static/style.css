@@ -183,3 +183,17 @@ th { text-align:left; color:var(--muted); font-weight:500; vertical-align:top; }
 #cy { width:100%; height:calc(100vh - 150px); background:#fff; border:1px solid var(--line); border-radius:12px; }
 .tip { position:absolute; background:#1d252c; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px; pointer-events:none; }
 .famact { display:flex; gap:10px; margin:4px 0 8px; } .famact form { margin:0; }
+
+/* ---------- whole tree: ancestor lines + local tree */
+.barset { display:inline-flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.barset[hidden] { display:none; }
+.sw.gap { border:0; border-top:2px dashed #d97706; border-radius:0; height:0; width:16px; }
+.sw.hap { border-color:#0d9488; background:#e7f6f3; border-style:dotted; }
+.sw.dna { border-color:#0d9488; }
+.hovercard { position:absolute; z-index:30; width:300px; background:#fff; border:1px solid var(--line); border-radius:10px;
+  box-shadow:0 6px 24px rgba(0,0,0,.14); padding:12px 14px; font-size:13px; pointer-events:none; }
+.hovercard .hc-top { display:flex; gap:10px; align-items:center; margin-bottom:6px; }
+.hovercard .hc-name { font-weight:600; font-size:15px; line-height:1.25; }
+.hovercard .hc-row { margin-top:4px; }
+.hovercard .hc-row b { color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.04em; margin-right:4px; }
+.hovercard .av.sex-m { background:var(--m-bg); color:var(--m); } .hovercard .av.sex-f { background:var(--f-bg); color:var(--f); }

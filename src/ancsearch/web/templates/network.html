@@ -1,80 +1,163 @@
 {% extends "base.html" %}
 {% from "_macros.html" import viewtabs %}
 {% block mainclass %}wide{% endblock %}
-{% block title %}Tree · Ancsearch{% endblock %}
+{% block title %}Whole tree · Ancsearch{% endblock %}
 {% block head %}
 <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
 {% endblock %}
 {% block body %}
 <div class="treebar">
   {{ viewtabs(view, focus) }}
-  <label>Focus <input id="focus" value="{{ focus }}" size="12"></label>
-  <label>Show <select id="mode">
-    <option value="all">everyone</option>
-    <option value="direct">direct line only</option>
-    <option value="y">Y line</option>
-    <option value="mt">mt line</option>
-  </select></label>
-  <button id="fit">Fit</button>
-  <span class="legend"><i class="sw m"></i>male <i class="sw f"></i>female <i class="sw u"></i>unknown
-    <i class="sw dna"></i>DNA sample <i class="sw hyp"></i>hypothesis</span>
+  <span id="linesbar" class="barset">
+    <label>Mother's side follows <select id="maternal">
+      <option value="mt" {{ 'selected' if maternal != 'surname' }}>mothers (mt line)</option>
+      <option value="surname" {{ 'selected' if maternal == 'surname' }}>fathers (surnames)</option>
+    </select></label>
+    <label>Find <input id="find" placeholder="name or address" size="16" list="people"></label>
+    <datalist id="people"></datalist>
+    <button id="fit">Fit all</button>
+    <a class="small" href="{{ url_for('network_all', focus=focus) }}">everyone (generation layout)</a>
+  </span>
+  <span id="localbar" class="barset" hidden>
+    <button id="back">&larr; All lines</button>
+    <b id="localname"></b>
+    <label>Generations up <select id="up"><option>2</option><option selected>3</option><option>4</option></select></label>
+    <a id="openprofile" class="btn primary" href="#">Open profile</a>
+  </span>
+  <span class="legend"><i class="sw m"></i>male <i class="sw f"></i>female <i class="sw dna"></i>DNA sample
+    <i class="sw hyp"></i>hypothesis <i class="sw gap"></i>research gap <i class="sw hap"></i>haplogroup</span>
 </div>
-<div id="cy"></div>
-<div id="tip" class="tip" hidden></div>
+<div id="cy" class="lines"></div>
+<div id="card" class="hovercard" hidden></div>
 <script>
-const focusInput = document.getElementById('focus');
-const mode = document.getElementById('mode');
-let cy;
-function isDirect(id){ return /^\d+(-[MF]+)?$/.test(id); }
-function onLine(id, letter){ return new RegExp('^\\d+(-'+letter+'+)?$').test(id); }
-fetch('{{ url_for("api_graph") }}').then(r => r.json()).then(g => {
-  cy = cytoscape({
-    container: document.getElementById('cy'),
-    elements: g.elements,
-    layout: { name: 'preset' },
-    wheelSensitivity: 0.25,
-    style: [
-      { selector: 'node', style: {
-          'shape': 'round-rectangle', 'width': 168, 'height': 58,
-          'label': 'data(label)', 'text-wrap': 'wrap', 'font-size': 10,
-          'text-valign': 'center', 'background-color': '#eef1f4',
-          'border-width': 1.5, 'border-color': '#9aa5b1', 'color': '#1f2933' } },
-      { selector: 'node[sex = "M"]', style: { 'border-color': '#3b82f6', 'background-color': '#eaf2ff' } },
-      { selector: 'node[sex = "F"]', style: { 'border-color': '#db2777', 'background-color': '#fdeef5' } },
-      { selector: 'node[?dna]', style: { 'border-width': 4, 'border-color': '#0d9488' } },
-      { selector: 'node[status = "hypothesis"]', style: { 'border-style': 'dashed' } },
-      { selector: 'node.focus', style: { 'overlay-color': '#f59e0b', 'overlay-opacity': 0.25, 'overlay-padding': 6 } },
-      { selector: 'edge[kind = "parent"]', style: {
-          'curve-style': 'taxi', 'taxi-direction': 'downward', 'width': 1.4,
-          'line-color': '#9aa5b1', 'target-arrow-shape': 'none' } },
-      { selector: 'edge[kind = "partner"]', style: { 'line-style': 'dashed', 'line-color': '#c4a4b8', 'width': 1.2 } },
-      { selector: '.hidden', style: { 'display': 'none' } },
-    ],
+const ROOT = {{ root|tojson }};
+const COLW = 214, LANEH = 52, LW = 205, LH = 118;
+const card = document.getElementById('card');
+const linesbar = document.getElementById('linesbar'), localbar = document.getElementById('localbar');
+const maternal = document.getElementById('maternal'), upSel = document.getElementById('up');
+let cy, linesData = null, mode = 'lines', localFocus = null;
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || '');
+
+const STYLE = [
+  { selector: 'node', style: {
+      'shape': 'round-rectangle', 'width': 182, 'height': 40, 'label': 'data(label)', 'text-wrap': 'wrap',
+      'text-max-width': 172, 'font-size': 11, 'line-height': 1.25, 'text-valign': 'center', 'color': '#1d252c',
+      'background-color': '#f1f3f4', 'border-width': 1.5, 'border-color': '#8a96a0' } },
+  { selector: 'node[sex = "M"]', style: { 'background-color': '#edf4fc', 'border-color': '#3a78c2' } },
+  { selector: 'node[sex = "F"]', style: { 'background-color': '#fcf0f5', 'border-color': '#c2457a' } },
+  { selector: 'node[?dna]', style: { 'border-width': 4, 'border-color': '#0d9488' } },
+  { selector: 'node[status = "hypothesis"]', style: { 'border-style': 'dashed' } },
+  { selector: 'node[status = "disputed"]', style: { 'border-style': 'dashed', 'border-color': '#b42318' } },
+  { selector: 'node.root', style: { 'width': 200, 'height': 54, 'font-size': 13, 'font-weight': 600, 'border-width': 3 } },
+  { selector: 'node.focus', style: { 'width': 210, 'height': 60, 'font-size': 13, 'font-weight': 600,
+      'overlay-color': '#2f7d4f', 'overlay-opacity': 0.14, 'overlay-padding': 7 } },
+  { selector: 'node.hit', style: { 'overlay-color': '#f59e0b', 'overlay-opacity': 0.35, 'overlay-padding': 8 } },
+  { selector: 'node.hap', style: { 'shape': 'round-tag', 'width': 230, 'height': 46, 'background-color': '#e7f6f3',
+      'border-color': '#0d9488', 'border-width': 2, 'font-weight': 600, 'color': '#0b5d55' } },
+  { selector: 'node.local', style: { 'width': 190, 'height': 56 } },
+  { selector: 'edge', style: { 'width': 1.4, 'line-color': '#a3adb6', 'curve-style': 'taxi',
+      'taxi-direction': 'horizontal', 'target-arrow-shape': 'none' } },
+  { selector: 'edge[kind = "gap"]', style: { 'line-style': 'dashed', 'line-dash-pattern': [8, 5], 'line-color': '#d97706',
+      'width': 2.4, 'label': 'data(label)', 'font-size': 10, 'color': '#92400e', 'text-background-color': '#fff',
+      'text-background-opacity': 1, 'text-background-padding': 2, 'text-rotation': 'none', 'text-margin-y': -10 } },
+  { selector: 'edge[kind = "haplo"]', style: { 'line-style': 'dotted', 'line-color': '#0d9488', 'width': 2.4,
+      'curve-style': 'straight' } },
+  { selector: 'edge.vertical', style: { 'taxi-direction': 'downward' } },
+  { selector: 'edge[kind = "partner"]', style: { 'line-style': 'dashed', 'line-color': '#c4a4b8', 'curve-style': 'straight' } },
+];
+
+function personEl(n, x, y, cls) {
+  return { group: 'nodes', classes: cls || '',
+           data: { ...n, label: short(n.name, 30) + (n.years ? '\n' + n.years : '') },
+           position: { x, y } };
+}
+function edgeEls(edges, cls) {
+  return edges.map((e, i) => ({ group: 'edges', classes: cls || '',
+    data: { id: 'e' + i + ':' + e.source + '>' + e.target, ...e } }));
+}
+
+function showLines(fitAll) {
+  mode = 'lines'; localFocus = null; linesbar.hidden = false; localbar.hidden = true;
+  history.replaceState(null, '', location.pathname + location.search);
+  const d = linesData;
+  const els = d.nodes.map(n => personEl(n, n.col * COLW, n.lane * LANEH, n.side === 'root' ? 'root' : ''));
+  d.terminals.forEach(t => els.push({ group: 'nodes', classes: 'hap',
+    data: { id: t.id, label: t.label + '\n' + short(t.detail, 40), hap: t }, position: { x: t.col * COLW + 20, y: t.lane * LANEH } }));
+  cy.elements().remove(); cy.add(els); cy.add(edgeEls(d.edges));
+  if (fitAll) cy.fit(undefined, 30);
+  else cy.fit(cy.nodes().filter(n => (n.data('col') ?? 99) <= 4 && Math.abs(n.data('lane') ?? 99) <= 9), 40);
+  const dl = document.getElementById('people');
+  dl.innerHTML = d.nodes.map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');
+}
+
+function showLocal(addr, push) {
+  fetch(`{{ url_for('api_local', address='__A__') }}`.replace('__A__', encodeURIComponent(addr)) + '?up=' + upSel.value)
+    .then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
+      mode = 'local'; localFocus = d.focus; linesbar.hidden = true; localbar.hidden = false;
+      const f = d.nodes.find(n => n.id === d.focus);
+      document.getElementById('localname').textContent = f ? `${f.name} ${f.years}` : d.focus;
+      document.getElementById('openprofile').href = '/p/' + encodeURIComponent(d.focus);
+      if (push) history.pushState({ local: d.focus }, '', '#' + encodeURIComponent(d.focus));
+      cy.elements().remove();
+      cy.add(d.nodes.map(n => personEl(n, n.x * LW, n.y * LH, 'local' + (n.id === d.focus ? ' focus' : ''))));
+      cy.add(edgeEls(d.edges).map(e => { if (e.data.kind === 'parent' || e.data.kind === 'gap') e.classes = 'vertical'; return e; }));
+      cy.fit(undefined, 40); if (cy.zoom() > 1.1) { cy.zoom(1.1); cy.center(cy.getElementById(d.focus)); }
+    });
+}
+
+function hover(e) {
+  const d = e.target.data();
+  let h;
+  if (d.hap) {
+    h = `<div class="hc-name">${esc(d.hap.label)}</div><div class="hc-row">${esc(d.hap.detail)}</div>` +
+        (d.hap.path ? `<div class="hc-row muted">${esc(d.hap.path)}</div>` : '');
+  } else {
+    h = `<div class="hc-top"><span class="av sex-${esc((d.sex || 'u').toLowerCase())}">${esc((d.name || '?').split(/\s+/).filter(Boolean).map(w => w[0]).filter((c, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase())}</span>
+         <div><div class="hc-name">${esc(d.name)}</div><div class="muted">${esc(d.years)} <code>${esc(d.id)}</code></div></div></div>` +
+        (d.birth ? `<div class="hc-row"><b>Born</b> ${esc(d.birth)}</div>` : '') +
+        (d.death ? `<div class="hc-row"><b>Died</b> ${esc(d.death)}</div>` : '') +
+        ((d.y || d.mt) ? `<div class="hc-row"><b>Haplogroups</b> ${d.y ? 'Y ' + esc(d.y) : ''} ${d.mt ? 'mt ' + esc(d.mt) : ''}</div>` : '') +
+        `<div class="hc-row"><span class="badge ${esc(d.status)}">${esc(d.status)}</span> ${d.dna ? '<span class="badge dna">DNA</span>' : ''}</div>` +
+        `<div class="hc-row muted small">${mode === 'lines' ? 'Click to open the local tree' : (d.id === localFocus ? 'Click to open the profile' : 'Click to centre here')}</div>`;
+  }
+  card.innerHTML = h; card.hidden = false;
+  const box = document.getElementById('cy').getBoundingClientRect(), p = e.renderedPosition || e.target.renderedPosition();
+  let x = box.left + p.x + 24 + window.scrollX, y = box.top + p.y + 12 + window.scrollY;
+  if (x + 300 > window.innerWidth + window.scrollX) x -= 340;
+  card.style.left = x + 'px'; card.style.top = y + 'px';
+}
+
+fetch(`{{ url_for('api_lines') }}?root=${encodeURIComponent(ROOT)}&maternal=${maternal.value}`).then(r => r.json()).then(d => {
+  linesData = d;
+  cy = cytoscape({ container: document.getElementById('cy'), layout: { name: 'preset' }, style: STYLE,
+                   wheelSensitivity: 0.25, minZoom: 0.05, maxZoom: 2.5 });
+  cy.on('mouseover', 'node', hover);
+  cy.on('mouseout', 'node', () => card.hidden = true);
+  cy.on('pan zoom', () => card.hidden = true);
+  cy.on('tap', 'node', e => {
+    const id = e.target.id(); card.hidden = true;
+    if (id.startsWith('hap:')) return;
+    if (mode === 'lines' || id !== localFocus) showLocal(id, true);
+    else window.location = '/p/' + encodeURIComponent(id);
   });
-  cy.on('tap', 'node', e => { window.location = '/p/' + encodeURIComponent(e.target.id()); });
-  const tip = document.getElementById('tip');
-  cy.on('mouseover', 'node', e => {
-    const d = e.target.data();
-    tip.innerHTML = '<b>' + d.id + '</b>' + (d.y ? '<br>Y: ' + d.y : '') + (d.mt ? '<br>mt: ' + d.mt : '') + '<br>' + d.status;
-    const p = e.renderedPosition; tip.style.left = (p.x + 20) + 'px'; tip.style.top = (p.y + 80) + 'px'; tip.hidden = false;
-  });
-  cy.on('mouseout', 'node', () => tip.hidden = true);
-  applyMode(); focusOn(focusInput.value);
+  const start = decodeURIComponent(location.hash.slice(1));
+  if (start) showLocal(start, false); else showLines(new URLSearchParams(location.search).get('fit') === 'all');
 });
-function focusOn(id){
-  if(!cy) return; cy.nodes().removeClass('focus');
-  const n = cy.getElementById(id); if(n.nonempty()){ n.addClass('focus'); cy.animate({ center: { eles: n }, zoom: 0.9 }, { duration: 300 }); }
-}
-function applyMode(){
-  const m = mode.value;
-  cy.nodes().forEach(n => {
-    const id = n.id();
-    const show = m === 'all' || (m === 'direct' && isDirect(id)) || (m === 'y' && onLine(id, 'M')) || (m === 'mt' && onLine(id, 'F'));
-    n.toggleClass('hidden', !show);
-  });
-}
-focusInput.addEventListener('change', () => focusOn(focusInput.value.trim()));
-mode.addEventListener('change', applyMode);
-document.getElementById('fit').onclick = () => cy.fit(cy.nodes(':visible'), 40);
+window.addEventListener('popstate', () => {
+  const a = decodeURIComponent(location.hash.slice(1));
+  if (a) showLocal(a, false); else showLines(false);
+});
+document.getElementById('back').onclick = () => { history.pushState(null, '', location.pathname + location.search); showLines(false); };
+document.getElementById('fit').onclick = () => cy.fit(undefined, 30);
+upSel.onchange = () => localFocus && showLocal(localFocus, false);
+maternal.onchange = () => { const u = new URL(location.href); u.searchParams.set('maternal', maternal.value); u.hash = ''; location = u; };
+document.getElementById('find').addEventListener('change', e => {
+  const q = e.target.value.trim().toLowerCase(); if (!q || !cy) return;
+  cy.nodes().removeClass('hit');
+  const hits = cy.nodes().filter(n => n.id().toLowerCase() === q || (n.data('name') || '').toLowerCase().includes(q));
+  if (hits.nonempty()) { hits.addClass('hit'); cy.animate({ fit: { eles: hits, padding: 120 } }, { duration: 300 }); }
+});
 </script>
 {% endblock %}

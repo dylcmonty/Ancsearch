@@ -48,11 +48,20 @@ research:
   conflicts: [birth year 1860 vs 1861 (23andme-tree)]
   hypotheses: [Possibly the Thomas Example in the 1870 census of Example County]
   searched: [1870 and 1880 census of Example County, county marriage index 1855-1865]
+  descends_from:            # optional: link the top of a line to an anchor root across a gap
+  - address: 3-1            # the anchor profile this line is believed to descend from
+    status: hypothesis
+    gap: ~2 generations (1690-1750)
+    basis: Y-DNA subclade shared with documented descendants of 3-1
+    sources: [SRC-000051]
 metadata:
   created: '2026-11-29'
   updated: '2026-11-29'
   imported_from: [{importer: gedcom, file: tree.ged, ref: '@I123@'}]
 ```
+
+`descends_from` is how the whole-tree view continues a direct line past a research gap: it draws a
+dashed connector from the profile to `address` and carries on up that anchor's father (or mother) line.
 
 ## Source catalog (`sources/catalog.yaml`)
 

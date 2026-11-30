@@ -123,6 +123,11 @@ def validate_data(data: Any) -> list[str]:
     r = data.get("research", {}) or {}
     if r.get("status", "provisional") not in RESEARCH_STATUS:
         errs.append(f"research.status must be one of {RESEARCH_STATUS}")
+    for i, link in enumerate(r.get("descends_from", []) or []):
+        if not isinstance(link, dict) or not link.get("address"):
+            errs.append(f"research.descends_from[{i}] needs an address")
+        elif link.get("status", "hypothesis") not in RESEARCH_STATUS:
+            errs.append(f"research.descends_from[{i}].status must be one of {RESEARCH_STATUS}")
     hg = (data.get("genetics") or {}).get("haplogroups") or {}
     for k, v in hg.items():
         if isinstance(v, dict) and v.get("status", "unknown") not in GENETIC_STATUS:

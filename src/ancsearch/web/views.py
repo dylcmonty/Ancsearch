@@ -166,3 +166,195 @@ def initials(name: str) -> str:
     if not parts:
         return "?"
     return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
+
+
+# ------------------------------------------------------------------ whole tree: ancestor lines
+def node_info(g: Graph, a: str) -> dict:
+    """Everything the hover card needs for one person."""
+    p = g.nodes[a]
+    v = p.data.get("vitals") or {}
+    b, d = v.get("birth") or {}, v.get("death") or {}
+    hg = (p.data.get("genetics") or {}).get("haplogroups") or {}
+    return {"id": a, "name": p.name, "years": p.lifespan(), "sex": p.sex, "status": p.status,
+            "birth": " · ".join(str(x) for x in (b.get("date"), b.get("place")) if x),
+            "death": " · ".join(str(x) for x in (d.get("date"), d.get("place")) if x),
+            "y": (hg.get("y") or {}).get("value"), "mt": (hg.get("mt") or {}).get("value"),
+            "dna": bool((p.data.get("genetics") or {}).get("samples"))}
+
+
+def _anchor(g: Graph, a: str) -> tuple[str, dict] | None:
+    """The descends_from anchor that continues a line past a research gap."""
+    for link in ((g.nodes[a].data.get("research") or {}).get("descends_from") or []):
+        t = g.aliases.get(str(link.get("address")), str(link.get("address")))
+        if t in g.nodes:
+            return t, link
+    return None
+
+
+def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt") -> dict:
+    """Lay out every direct ancestor of ``root`` as horizontal lines.
+
+    The root sits at the far left.  The father's side fills the upper half: its top row is the
+    father-to-father (Y) line, and each mother met along a line starts a new row just below it.
+    The mother's side is the mirror image below the root: its bottom row follows mothers (the mt
+    line) and each father met starts a new row above it.  With ``maternal="surname"`` the mother's
+    side follows fathers as well.  A ``research.descends_from`` link on the last person of a row
+    continues that row across a dashed gap.  Columns are generations; rows are lanes.
+    """
+    placed: dict[str, tuple[int, int]] = {}
+    edges: list[dict] = []
+    father = lambda a: parents_of(g, a)[0]
+    mother = lambda a: parents_of(g, a)[1]
+
+    def block(start: str, col: int, follow, branch) -> list[list[tuple[str, int]]]:
+        row: list[tuple[str, int]] = []
+        a, c = start, col
+        seen_here: set[str] = set()
+        while a and a not in seen_here:
+            seen_here.add(a)
+            row.append((a, c))
+            nxt = follow(a)
+            if nxt and nxt in {x for x, _ in row}:
+                break
+            if not nxt:
+                anc = _anchor(g, a)
+                if anc and anc[0] not in seen_here:
+                    edges.append({"source": a, "target": anc[0], "kind": "gap",
+                                  "label": str(anc[1].get("gap") or "gap")})
+                    a, c = anc[0], c + 1
+                    continue
+                break
+            edges.append({"source": a, "target": nxt, "kind": "line"})
+            a, c = nxt, c + 1
+        subs = []
+        for a, c in row:
+            b = branch(a)
+            if b:
+                edges.append({"source": a, "target": b, "kind": "branch"})
+                subs.append((c, b))
+        rows = [row]
+        for c, b in sorted(subs, key=lambda t: -t[0]):
+            rows += block(b, c + 1, follow, branch)
+        return rows
+
+    out_nodes, cols = [], [0]
+    out_nodes.append({**node_info(g, root), "col": 0, "lane": 0, "side": "root"})
+    f, m = parents_of(g, root)
+    top = block(f, 1, father, mother) if f else []
+    if maternal == "surname":
+        bottom = block(m, 1, father, mother) if m else []
+    else:
+        bottom = block(m, 1, mother, father) if m else []
+    if f:
+        edges.append({"source": root, "target": f, "kind": "branch"})
+    if m:
+        edges.append({"source": root, "target": m, "kind": "branch"})
+    # top half: row i at lane i - len(top);  bottom half mirrored: row i at lane len(bottom) - i
+    lanes = [(r, i - len(top), "father") for i, r in enumerate(top)]
+    lanes += [(r, len(bottom) - i, "mother") for i, r in enumerate(bottom)]
+    dup: set[str] = {root}
+    for row, lane, side in lanes:
+        for a, c in row:
+            if a in dup:                    # pedigree collapse: keep the first placement
+                continue
+            dup.add(a)
+            placed[a] = (c, lane)
+            cols.append(c)
+            out_nodes.append({**node_info(g, a), "col": c, "lane": lane, "side": side})
+
+    def chain_end(start, step):
+        a, seen = start, set()
+        while a and a not in seen:
+            seen.add(a)
+            nxt = step(a)
+            if not nxt:
+                anc = _anchor(g, a)
+                nxt = anc[0] if anc else None
+            if not nxt or nxt not in placed:
+                return a
+            a = nxt
+        return a
+
+    hg = (g.nodes[root].data.get("genetics") or {}).get("haplogroups") or {}
+    term_col = max(cols) + 1
+    terminals = []
+    for key, start, step, title in (("y", f, father, "Y-DNA"), ("mt", m, mother, "mtDNA")):
+        h = hg.get(key) or {}
+        if not start or not h.get("value"):
+            continue
+        end = chain_end(start, step)
+        ref = h.get("refined") or {}
+        label = f"{title} {ref.get('value') or h['value']}"
+        sub = []
+        if ref.get("candidate"):
+            sub.append(f"candidate {ref['candidate']} ({ref.get('candidate_status', 'unconfirmed')})")
+        sub.append(f"{h.get('status', '')} from {h.get('from_profile') or root}".strip())
+        tid = f"hap:{key}"
+        terminals.append({"id": tid, "label": label, "detail": "; ".join(sub), "col": term_col,
+                          "lane": placed[end][1] if end in placed else 0, "kind": key,
+                          "path": ref.get("candidate_path") or ""})
+        edges.append({"source": end, "target": tid, "kind": "haplo"})
+    keep = set(placed) | {root} | {t["id"] for t in terminals}
+    edges = [e for e in edges if e["source"] in keep and e["target"] in keep]
+    return {"nodes": out_nodes, "edges": edges, "terminals": terminals,
+            "rows": {"father": len(top), "mother": len(bottom)}}
+
+
+# ------------------------------------------------------------------ local vertical tree
+def local_tree(g: Graph, focus: str, up: int = 3) -> dict:
+    """Focus in the centre, ``up`` generations of ancestors above, children and grandchildren
+    below, siblings to the left and partners to the right.  Positions are in card units."""
+    nodes: dict[str, dict] = {}
+    edges: list[dict] = []
+
+    def put(a, x, y, role):
+        if a and a not in nodes:
+            nodes[a] = {**node_info(g, a), "x": x, "y": y, "role": role}
+
+    put(focus, 0.0, 0.0, "focus")
+    span = 2 ** (up - 1)
+    level = [focus]
+    for k in range(1, up + 1):
+        nxt = []
+        w = 2 * span / 2 ** k
+        for i, a in enumerate(level):
+            pair = parents_of(g, a) if a else (None, None)
+            single = sum(1 for x in pair if x) == 1
+            for j, par in enumerate(pair):
+                slot = 2 * i + j
+                if par and par not in nodes:
+                    # a lone known parent sits straight above the child instead of in its half-slot
+                    x = nodes[a]["x"] if single else (slot + 0.5) * w - span
+                    put(par, x, -float(k), "ancestor")
+                    edges.append({"source": par, "target": a, "kind": "parent"})
+                nxt.append(par if par in nodes and nodes[par]["role"] == "ancestor" else None)
+        level = nxt
+    f, m = parents_of(g, focus)
+    anc = _anchor(g, focus) if not f else None
+    if anc:                                 # line continues across a research gap
+        put(anc[0], 0.0, -1.0, "anchor")
+        edges.append({"source": anc[0], "target": focus, "kind": "gap", "label": str(anc[1].get("gap") or "gap")})
+    for i, s in enumerate(siblings(g, focus)):
+        put(s, -(i + 1.0) * 1.05, 0.0, "sibling")
+        for par in (f, m):
+            if par and s in nodes:
+                edges.append({"source": par, "target": s, "kind": "parent"})
+    for i, u in enumerate(unions(g, focus)):
+        if u.partner:
+            put(u.partner, (i + 1.0) * 1.05, 0.0, "partner")
+            edges.append({"source": focus, "target": u.partner, "kind": "partner"})
+    kids = [c for u in unions(g, focus) for c in u.children]
+    widths = {c: max(1, len(g.children.get(c, ()))) for c in kids}
+    total = sum(widths.values())
+    x = -total / 2
+    for c in kids:
+        cx = x + widths[c] / 2
+        put(c, cx * 1.05, 1.0, "child")
+        edges.append({"source": focus, "target": c, "kind": "parent"})
+        gk = sorted(g.children.get(c, ()), key=lambda a: (g.nodes[a].birth_year or 9999, a))
+        for j, gc in enumerate(gk):
+            put(gc, (x + j + 0.5) * 1.05, 2.0, "grandchild")
+            edges.append({"source": c, "target": gc, "kind": "parent"})
+        x += widths[c]
+    return {"focus": focus, "nodes": list(nodes.values()),
+            "edges": [e for e in edges if e["source"] in nodes and e["target"] in nodes]}

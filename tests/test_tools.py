@@ -151,3 +151,36 @@ def test_graft_renumbers_partner_and_children_together(imported):
     lena = next(a for a, p in g.nodes.items() if p.name == "Lena Wed")
     kid = next(a for a, p in g.nodes.items() if p.name == "Kid Example")
     assert g.parents[kid] == {"0-M1", lena}
+
+
+def test_whole_tree_lines(imported):
+    from ancsearch.web.app import create_app
+    store, _ = imported
+    p = store.load("0-MM")
+    p.data["research"]["descends_from"] = [{"address": "1", "status": "hypothesis", "gap": "~2 generations"}]
+    store.save("0-MM", p.data)
+    p = store.load("0")
+    p.data["genetics"] = {"haplogroups": {"y": {"value": "R-M269", "status": "inferred"},
+                                          "mt": {"value": "H1", "status": "inferred"}}}
+    store.save("0", p.data)
+    c = create_app(store).test_client()
+    d = c.get("/api/lines").get_json()
+    pos = {n["id"]: (n["col"], n["lane"]) for n in d["nodes"]}
+    assert pos["0"] == (0, 0)
+    assert pos["0-M"][1] < 0 < pos["0-F"][1]                       # father's side above, mother's below
+    assert pos["0-MM"] == (2, pos["0-M"][1])                       # Y line runs along one row
+    assert pos["1"] == (3, pos["0-M"][1])                          # continued across the research gap
+    assert pos["0-MF"][0] == 2 and pos["0-M"][1] < pos["0-MF"][1] < 0
+    assert {"source": "0-MM", "target": "1", "kind": "gap", "label": "~2 generations"} in d["edges"]
+    y = next(t for t in d["terminals"] if t["kind"] == "y")
+    assert y["col"] > max(c for c, _ in pos.values()) and y["lane"] == pos["0-M"][1]
+    assert {"source": "1", "target": "hap:y", "kind": "haplo"} in d["edges"]
+    loc = c.get("/api/local/0-M").get_json()
+    roles = {n["id"]: (n["role"], n["y"]) for n in loc["nodes"]}
+    assert roles["0-M"] == ("focus", 0.0) and roles["0-MM"][1] == -1.0 and roles["0"] == ("child", 1.0)
+    assert c.get("/api/local/0-MM").get_json()["nodes"][1]["id"] == "1"   # gap anchor shown above
+    assert c.get("/network/all").status_code == 200
+    p = store.load("0-MM")
+    p.data["research"]["descends_from"] = [{"status": "hypothesis"}]
+    from ancsearch.profiles import validate_data
+    assert any("descends_from" in e for e in validate_data(p.data))
