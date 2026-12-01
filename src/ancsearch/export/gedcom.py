@@ -57,8 +57,16 @@ def export(store: Store, include_living: bool = False) -> str:
                     out.append(f"1 {tag}")
                     if v.get("date"):
                         out.append(f"2 DATE {v['date']}")
-                    if v.get("place"):
-                        out.append(f"2 PLAC {v['place']}")
+                    c = v.get("coords")
+                    if v.get("place") or c:
+                        out.append(f"2 PLAC {v.get('place') or ''}".rstrip())
+                    if isinstance(c, (list, tuple)) and len(c) == 2:
+                        try:
+                            la, lo = float(c[0]), float(c[1])
+                            out += ["3 MAP", f"4 LATI {'N' if la >= 0 else 'S'}{abs(la):.6f}",
+                                    f"4 LONG {'E' if lo >= 0 else 'W'}{abs(lo):.6f}"]
+                        except (TypeError, ValueError):
+                            pass
             for e in p.data.get("events") or []:
                 tag = EVENT_TAGS.get(e.get("type"))
                 if not tag:

@@ -13,6 +13,8 @@
       {% if v.birth %}<div><b>Birth</b> {{ v.birth.date or 'unknown' }}{% if v.birth.place %} · {{ v.birth.place }}{% endif %}{% if v.birth.inferred %} <span class="hyp" title="{{ v.birth.note or 'inferred, not recorded' }}">inferred</span>{% endif %}</div>{% endif %}
       {% if v.death %}<div><b>Death</b> {{ v.death.date or 'unknown' }}{% if v.death.place %} · {{ v.death.place }}{% endif %}</div>
       {% elif d.identity.living is sameas true %}<div><b>Living</b></div>{% endif %}
+      {% if d.identity.living is not sameas true %}<div><b>Burial</b> {% if v.burial and (v.burial.place or v.burial.coords) %}{{ v.burial.place or '' }}{% if v.burial.coords %} <span class="muted small">({{ '%.5f'|format(v.burial.coords[0]|float) }}, {{ '%.5f'|format(v.burial.coords[1]|float) }})</span>{% endif %}{% else %}<span class="muted">not recorded</span>{% endif %}
+        <a class="small" href="{{ url_for('burial', address=a) }}">{{ 'edit location' if v.burial and v.burial.coords else 'set location on map' }}</a></div>{% endif %}
     </div>
     <div class="meta">
       <span class="badge {{ p.status }}">{{ p.status }}</span>

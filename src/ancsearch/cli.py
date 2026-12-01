@@ -537,13 +537,15 @@ def research_apply(files: list[Path] = typer.Argument(..., exists=True, dir_okay
 
 
 @app.command()
-def serve(host: str = "127.0.0.1", port: int = 5170, ws: Optional[Path] = WS):
+def serve(host: str = "127.0.0.1", port: int = 5170, ws: Optional[Path] = WS,
+          tiles: str = typer.Option("esri", help="Satellite tiles for the burial-location editor: 'esri', 'off', "
+                                                  "or a URL template with {z} {x} {y}. Fetched only after you opt in on that page.")):
     """Run the local family-tree website (binds to localhost by default)."""
-    from .web.app import create_app
+    from .web.app import DEFAULT_TILES, create_app
     store = _store(ws)
     if host not in ("127.0.0.1", "localhost", "::1"):
         typer.secho("warning: serving private data beyond localhost", fg="yellow", err=True)
-    create_app(store).run(host=host, port=port, debug=False)
+    create_app(store, tiles=DEFAULT_TILES if tiles == "esri" else tiles).run(host=host, port=port, debug=False)
 
 
 def main() -> None:  # pragma: no cover

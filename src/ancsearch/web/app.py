@@ -1,21 +1,30 @@
 """Local family-tree viewer/editor (Flask).  Binds to 127.0.0.1 by default."""
 from __future__ import annotations
 
+import datetime as _dt
+
 import yaml
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
 
 from .. import index as index_mod
 from ..paths import Address, AddressError
-from ..profiles import ProfileError, Store, blank, dump
+from ..profiles import ProfileError, Store, blank, coords_error, dump
 from ..sources import Catalog
 from ..research import Ledger
 from ..tree import build, generation_layout
 from . import views
 
 
-def create_app(store: Store) -> Flask:
+# Satellite imagery for the burial editor.  Tiles are fetched by the browser only after the user opts in on that page;
+# no profile data is sent, only tile coordinates.  ``ancsearch serve --tiles off`` disables the online map entirely.
+DEFAULT_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+DEFAULT_ATTRIBUTION = "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+
+
+def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
     app = Flask(__name__)
     app.config["store"] = store
+    app.config["tiles"] = "" if (tiles or "").lower() in ("", "off", "none") else tiles
     app.jinja_env.globals["initials"] = views.initials   # visible inside imported macros
 
     def graph():
@@ -201,6 +210,53 @@ def create_app(store: Store) -> Flask:
             except (yaml.YAMLError, ProfileError) as e:
                 error = str(e)
         return render_template("edit.html", p=p, text=text, error=error)
+
+    @app.route("/p/<address>/burial", methods=["GET", "POST"])
+    def burial(address):
+        """Place a burial on a satellite map (opt-in online tiles) or by typed coordinates, then confirm."""
+        canonical = store.resolve(address)
+        try:
+            p = store.load(canonical)
+        except ProfileError:
+            abort(404)
+        error = None
+        b = ((p.data.get("vitals") or {}).get("burial") or {})
+        if request.method == "POST":
+            place = request.form.get("place", "").strip()
+            try:
+                coords = [round(float(request.form["lat"]), 6), round(float(request.form["lon"]), 6)]
+            except (KeyError, ValueError):
+                coords = None
+            if request.form.get("clear"):
+                coords = None
+            elif coords is None or coords_error(coords):
+                error = "Pick a point on the map or type a latitude and longitude."
+            if not error:
+                data = p.data
+                b = data.setdefault("vitals", {}).setdefault("burial", {})
+                if place:
+                    b["place"] = place
+                if coords:
+                    b["coords"] = coords
+                    b["coords_note"] = f"placed on map {_dt.date.today().isoformat()}"
+                else:
+                    b.pop("coords", None); b.pop("coords_note", None)
+                store.save(canonical, data)
+                store.ws.log("web.burial", address=canonical, coords=coords, place=place)
+                return redirect(url_for("profile", address=canonical))
+        gaz = views.load_gazetteer(store.ws.research / "places.yaml")
+        start = None
+        if b.get("coords") and not coords_error(b["coords"]):
+            start = {"lat": float(b["coords"][0]), "lon": float(b["coords"][1]), "zoom": 17, "set": True}
+        else:
+            for k in ("burial", "death", "birth"):
+                place = ((p.data.get("vitals") or {}).get(k) or {}).get("place")
+                hit = views.locate_place(gaz, place) if place else None
+                if hit:
+                    start = {"lat": hit[0], "lon": hit[1], "zoom": 13 if hit[2] else 8, "set": False, "from": place}
+                    break
+        return render_template("burial.html", p=p, b=b, start=start, error=error,
+                               tiles=app.config.get("tiles", DEFAULT_TILES), attribution=app.config.get("tiles_attribution", DEFAULT_ATTRIBUTION))
 
     @app.route("/p/<address>/add/<relation>", methods=["POST"])
     def add_relative(address, relation):

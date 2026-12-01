@@ -6,13 +6,14 @@
 <div class="treebar">
   {{ viewtabs(view, focus) }}
   <button id="fit">Fit</button>
+  <label class="small"><input type="checkbox" id="showbur"> burials</label>
   <span id="using" class="small muted"></span>
   <span class="legend"><i class="sw dot"></i>father's father <i class="sw dot fm"></i>father's mother <i class="sw dot mf"></i>mother's father
     <i class="sw dot mm"></i>mother's mother <i class="sw dot ap"></i>region only or inferred
-    <i class="sw gap seg"></i>generations with no located birthplace in between</span>
+    <i class="sw gap seg"></i>generations with no located birthplace in between <i class="sw bur"></i>burial (square; hollow = place only)</span>
 </div>
 <div class="mapwrap">
-  <svg id="map" xmlns="http://www.w3.org/2000/svg"><path id="land"/><path id="lines"/><g id="routes"></g><g id="marks"></g></svg>
+  <svg id="map" xmlns="http://www.w3.org/2000/svg"><path id="land"/><path id="lines"/><g id="routes"></g><g id="marks"></g><g id="burials" hidden></g></svg>
   <aside id="maplist"></aside>
 </div>
 <div id="card" class="hovercard" hidden></div>
@@ -23,7 +24,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 // Web-Mercator in "world units": x 0..360, y grows southward.
 const px = lon => lon + 180;
 const py = lat => 180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + Math.max(-84, Math.min(84, lat)) * Math.PI / 360));
-let view = { x: 0, y: 0, w: 360, h: 180 }, groups = [], data = null;
+let view = { x: 0, y: 0, w: 360, h: 180 }, groups = [], burials = [], data = null;
 
 function ringPath(flat, close) {
   let d = '';
@@ -39,6 +40,8 @@ function applyView() {
     gp.label.setAttribute('x', gp.x + 10 * u); gp.label.setAttribute('y', gp.y + 4 * u);
     gp.label.setAttribute('font-size', 11.5 * u);
   });
+  burials.forEach(b => { const r = 4.5 * u; b.el.setAttribute('x', b.x - r); b.el.setAttribute('y', b.y - r);
+    b.el.setAttribute('width', 2 * r); b.el.setAttribute('height', 2 * r); b.el.setAttribute('stroke-width', 1.5 * u); });
   const taken = [];                                         // hide labels that would sit on top of an earlier one
   groups.forEach(gp => {
     const b = { x: gp.x / u + 10, y: gp.y / u - 8, w: gp.label.textContent.length * 6.6, h: 15 };
@@ -128,6 +131,17 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
       gp.people.forEach(p => p._g = groups.length);
       groups.push(gp);
     });
+    line.people.forEach(p => {                                // burial layer: one square per person with a placed burial
+      if (!p.burial || burials.some(b => b.id === p.id)) return;
+      const b = { id: p.id, x: px(p.burial.lon), y: py(p.burial.lat), p };
+      b.el = document.createElementNS(NS, 'rect');
+      b.el.setAttribute('class', `bur ${line.key}${p.burial.exact ? '' : ' approx'}`);
+      b.el.addEventListener('mouseenter', () => showCard(`<div class="hc-name">${esc(p.name)}</div><div>Burial: ${esc(p.burial.place || '')}</div>` +
+        (p.burial.exact ? `<div class="muted small">${p.burial.lat.toFixed(5)}, ${p.burial.lon.toFixed(5)}</div>` : '<div class="muted small">place only, no coordinates</div>'), b.el));
+      b.el.addEventListener('mouseleave', () => card.hidden = true);
+      b.el.addEventListener('click', () => { window.location = `/p/${encodeURIComponent(p.id)}/burial`; });
+      document.getElementById('burials').appendChild(b.el); burials.push(b);
+    });
     const shown = line.shared_parent ? line.people.slice(1) : line.people;      // a parent is listed once, under their own line
     const loc = shown.filter(p => p.lat != null).length;
     html += `<h3><i style="background:var(--${line.key})"></i>${esc(line.title)} <span class="muted">${loc} of ${shown.length} located</span></h3><ol class="${line.key}">` +
@@ -142,6 +156,9 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
     li.addEventListener('mouseenter', () => gp.el.classList.add('hot'));
     li.addEventListener('mouseleave', () => gp.el.classList.remove('hot'));
   });
+  const sb = document.getElementById('showbur'), bg = document.getElementById('burials');
+  sb.checked = localStorage.getItem('ancsearch.map.burials') === '1'; bg.hidden = !sb.checked;
+  sb.onchange = () => { bg.hidden = !sb.checked; localStorage.setItem('ancsearch.map.burials', sb.checked ? '1' : '0'); };
   fit();
 });
 </script>

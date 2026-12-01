@@ -90,6 +90,19 @@ def dump(data: dict) -> str:
     return yaml.dump(ordered, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
 
 
+def coords_error(c: Any) -> str:
+    """'' if ``c`` is ``[lat, lon]`` in decimal degrees, else what is wrong with it."""
+    if not isinstance(c, (list, tuple)) or len(c) != 2:
+        return "must be [lat, lon]"
+    try:
+        lat, lon = float(c[0]), float(c[1])
+    except (TypeError, ValueError):
+        return "lat and lon must be numbers"
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return "lat must be -90..90 and lon -180..180"
+    return ""
+
+
 def validate_data(data: Any) -> list[str]:
     """Return a list of problems (empty == valid)."""
     errs: list[str] = []
@@ -110,6 +123,8 @@ def validate_data(data: Any) -> list[str]:
         for k, v in vit.items():
             if v is not None and not isinstance(v, dict):
                 errs.append(f"vitals.{k} must be a mapping")
+            elif v and v.get("coords") is not None and coords_error(v["coords"]):
+                errs.append(f"vitals.{k}.coords: {coords_error(v['coords'])}")
     for i, ev in enumerate(data.get("events", []) or []):
         if not isinstance(ev, dict) or "type" not in ev:
             errs.append(f"events[{i}] needs a type")

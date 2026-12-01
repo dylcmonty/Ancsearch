@@ -19,6 +19,11 @@ vitals:                     # birth | baptism | death | burial  (mapping each)
     note: family seat at the time; no birth record
     alternatives:           # conflicting evidence is kept, never overwritten
       - {date: 1861, from: 23andme-tree}
+  burial:
+    date: 3 JAN 1931
+    place: Example Cemetery, Springfield, Example County, Exampleland   # cemetery name first
+    coords: [39.7817, -89.6501]   # optional [lat, lon], decimal degrees (any vital may have them);
+    coords_note: placed on satellite map 2026-12-01   #   set from the profile page's "Burial location" editor
 events:                     # residence | occupation | education | military | immigration |
   - type: census            # naturalization | property | probate | marriage | divorce |
     date: '1880'            # census | religion | other

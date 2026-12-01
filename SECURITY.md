@@ -17,7 +17,7 @@ Safeguards:
 2. Each workspace includes its own `.gitignore` containing `*`.
 3. The repository `.gitignore` blocks GEDCOM, vCard, ZIP, genotype, phased, imputed, ancestry-composition and family-tree exports, along with databases and `.env`.
 4. `scripts/install-hooks.sh` installs a pre-commit hook. It rejects private file types, files over 1 MB, genotype rows, GEDCOM and vCard content, and any whole word listed in your private denylist `~/.config/ancsearch/denylist.txt` (surnames, kit IDs, and so on). The denylist itself is never committed.
-5. The web app binds to `127.0.0.1` by default.
+5. The web app binds to `127.0.0.1` by default and makes no outside requests. The one exception is the opt-in satellite map in the burial-location editor: only after you click to show it does the browser fetch map tiles, and it sends just the tile coordinates, with `referrerpolicy=no-referrer`. Even so, the tile server can see roughly which area you are viewing. To remove the map, run `serve --tiles off`.
 6. `export gedcom` redacts living people unless `--include-living` is given.
 7. The vCard importer discards phone numbers, emails, street addresses, photos and URLs, and redacts phone numbers and emails found in notes.
 

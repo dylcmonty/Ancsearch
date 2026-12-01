@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Burial location · {{ p.name }} · Ancsearch{% endblock %}
+{% block mainclass %}wide{% endblock %}
+{% block body %}
+{% set a = p.address|string %}
+<div class="treebar">
+  <a href="{{ url_for('profile', address=a) }}">← {{ p.name }}</a>
+  <b>Burial location</b>
+  {% if start and start.from and not start.set %}<span class="muted small">map starts at {{ start.from }}</span>{% endif %}
+</div>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="burialwrap">
+  <div id="sat" class="satmap" tabindex="0" aria-label="Satellite map: drag to pan, scroll to zoom, click to place the grave">
+    {% if tiles %}
+    <div id="optin" class="optin">
+      <p><b>Satellite map</b></p>
+      <p class="small">Imagery is loaded from an online tile server ({{ tiles.split('/')[2] }}). Only map tile numbers are sent, never
+        names or other profile data. Everything else in Ancsearch stays offline.</p>
+      <button id="enable" class="btn primary" type="button">Show satellite imagery</button>
+      <label class="small"><input type="checkbox" id="remember" checked> remember on this computer</label>
+    </div>
+    {% else %}
+    <div class="optin"><p class="small">The online map is turned off (<code>serve --tiles off</code>). Type the coordinates instead.</p></div>
+    {% endif %}
+    <div id="pin" class="pin" hidden></div>
+    <div class="attrib small">{{ attribution if tiles else '' }}</div>
+    <div class="zoombtns"><button type="button" id="zin">+</button><button type="button" id="zout">−</button></div>
+  </div>
+  <form method="post" class="panel burialform" id="f">
+    <label>Cemetery / place<input name="place" value="{{ b.place or '' }}" placeholder="Example Cemetery, Town, County, State, USA"></label>
+    <div class="row2">
+      <label>Latitude<input name="lat" id="lat" value="{{ b.coords[0] if b.coords else '' }}" inputmode="decimal"></label>
+      <label>Longitude<input name="lon" id="lon" value="{{ b.coords[1] if b.coords else '' }}" inputmode="decimal"></label>
+    </div>
+    <p class="small muted">Click the map to drop the pin on the grave, drag the map to adjust, then confirm. Or paste coordinates
+      (decimal degrees, e.g. from a cemetery record).</p>
+    <p id="chosen" class="small"></p>
+    <button class="btn primary" id="confirm">Confirm location</button>
+    {% if b.coords %}<button class="btn" name="clear" value="1" formnovalidate>Remove coordinates</button>{% endif %}
+    <a class="btn" href="{{ url_for('profile', address=a) }}">Cancel</a>
+  </form>
+</div>
+<script>
+(() => {
+const TILES = {{ tiles|tojson }}, START = {{ (start or {'lat': 20, 'lon': 0, 'zoom': 2, 'set': False})|tojson }};
+const el = document.getElementById('sat'), pin = document.getElementById('pin');
+const lat = document.getElementById('lat'), lon = document.getElementById('lon'), chosen = document.getElementById('chosen');
+const T = 256, KEY = 'ancsearch.tiles.ok';
+// Web Mercator: world pixel coordinates at zoom z
+const wx = (lo, z) => (lo + 180) / 360 * T * 2 ** z;
+const wy = (la, z) => { const s = Math.sin(Math.max(-85.05, Math.min(85.05, la)) * Math.PI / 180);
+  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * T * 2 ** z; };
+const lonOf = (x, z) => x / (T * 2 ** z) * 360 - 180;
+const latOf = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (T * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
+let z = Math.round(START.zoom), cx = wx(START.lon, z), cy = wy(START.lat, z), on = false, layer = null;
+let mark = START.set ? { lat: START.lat, lon: START.lon } : null;
+
+function draw() {
+  if (!on) return placePin();
+  const W = el.clientWidth, H = el.clientHeight, n = 2 ** z;
+  const x0 = Math.floor((cx - W / 2) / T), x1 = Math.floor((cx + W / 2) / T), y0 = Math.floor((cy - H / 2) / T), y1 = Math.floor((cy + H / 2) / T);
+  const keep = new Set();
+  for (let ty = Math.max(0, y0); ty <= Math.min(n - 1, y1); ty++) for (let tx = x0; tx <= x1; tx++) {
+    const k = `${z}/${tx}/${ty}`; keep.add(k);
+    let img = layer.querySelector(`img[data-k="${k}"]`);
+    if (!img) {
+      img = document.createElement('img'); img.dataset.k = k; img.alt = ''; img.draggable = false;
+      img.referrerPolicy = 'no-referrer';
+      img.src = TILES.replace('{z}', z).replace('{x}', ((tx % n) + n) % n).replace('{y}', ty);
+      layer.appendChild(img);
+    }
+    img.style.left = (tx * T - cx + W / 2) + 'px'; img.style.top = (ty * T - cy + H / 2) + 'px';
+  }
+  layer.querySelectorAll('img').forEach(i => { if (!keep.has(i.dataset.k)) i.remove(); });
+  placePin();
+}
+function placePin() {
+  if (!mark) { pin.hidden = true; chosen.textContent = ''; return; }
+  pin.hidden = !on;
+  pin.style.left = (wx(mark.lon, z) - cx + el.clientWidth / 2) + 'px';
+  pin.style.top = (wy(mark.lat, z) - cy + el.clientHeight / 2) + 'px';
+  chosen.textContent = `Selected: ${mark.lat.toFixed(6)}, ${mark.lon.toFixed(6)}`;
+}
+function setMark(la, lo) {
+  mark = { lat: la, lon: lo }; lat.value = la.toFixed(6); lon.value = lo.toFixed(6); placePin();
+}
+function zoomTo(nz, px, py) {                 // keep the point under (px, py) fixed
+  nz = Math.max(1, Math.min(19, nz)); if (nz === z) return;
+  const W = el.clientWidth, H = el.clientHeight, ox = px ?? W / 2, oy = py ?? H / 2;
+  const la = latOf(cy - H / 2 + oy, z), lo = lonOf(cx - W / 2 + ox, z);
+  z = nz; cx = wx(lo, z) - ox + W / 2; cy = wy(la, z) - oy + H / 2;
+  layer.innerHTML = ''; draw();
+}
+function enable() {
+  on = true; document.getElementById('optin')?.remove();
+  layer = document.createElement('div'); layer.className = 'tiles'; el.prepend(layer); draw();
+}
+let drag = null, moved = false;
+el.addEventListener('pointerdown', e => { if (!on || e.target.closest('button')) return;
+  drag = { x: e.clientX, y: e.clientY, cx, cy }; moved = false; el.setPointerCapture(e.pointerId); });
+el.addEventListener('pointermove', e => { if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+  cx = drag.cx - dx; cy = drag.cy - dy; draw(); });
+el.addEventListener('pointerup', e => {
+  if (drag && !moved) { const r = el.getBoundingClientRect();
+    setMark(latOf(cy - el.clientHeight / 2 + e.clientY - r.top, z), lonOf(cx - el.clientWidth / 2 + e.clientX - r.left, z)); }
+  drag = null; });
+el.addEventListener('wheel', e => { if (!on) return; e.preventDefault(); const r = el.getBoundingClientRect();
+  zoomTo(z + (e.deltaY < 0 ? 1 : -1), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+document.getElementById('zin').onclick = () => on && zoomTo(z + 1);
+document.getElementById('zout').onclick = () => on && zoomTo(z - 1);
+window.addEventListener('resize', draw);
+[lat, lon].forEach(i => i.addEventListener('change', () => {
+  const la = parseFloat(lat.value), lo = parseFloat(lon.value);
+  if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) {
+    mark = { lat: la, lon: lo }; if (on) { cx = wx(lo, z); cy = wy(la, z); } draw(); placePin(); }
+}));
+document.getElementById('f').addEventListener('submit', e => {
+  if (e.submitter && e.submitter.name === 'clear') return;
+  if (!lat.value || !lon.value) { e.preventDefault(); chosen.textContent = 'Click the map or type coordinates first.'; return; }
+  if (!confirm(`Save burial location ${lat.value}, ${lon.value}?`)) e.preventDefault();
+});
+const btn = document.getElementById('enable');
+if (btn) btn.onclick = () => { if (document.getElementById('remember').checked) localStorage.setItem(KEY, '1'); enable(); };
+if (TILES && localStorage.getItem(KEY) === '1') enable();
+placePin();
+})();
+</script>
+{% endblock %}

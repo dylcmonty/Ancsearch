@@ -557,7 +557,9 @@ def _matched_name(place: str, exact: bool, gaz: dict) -> str:
 
 
 def line_places(g: Graph, gaz: dict, root: str = "0", use: dict[str, str] | None = None) -> dict:
-    """Birthplaces along the four lineage stacks, in generation order, with coordinates where known."""
+    """Birthplaces along the four lineage stacks, in generation order, with coordinates where known.
+    Each row also carries ``burial`` ({lat, lon, place, exact}) when the burial is placed: exact = coordinates on the
+    profile, otherwise the gazetteer position of the burial place."""
     lines, missing = [], []
     data = lineage(g, root, use)
     for line in data["lines"]:
@@ -571,6 +573,17 @@ def line_places(g: Graph, gaz: dict, root: str = "0", use: dict[str, str] | None
                 row.update(lat=hit[0], lon=hit[1], approx=not hit[2], label=_matched_name(place, hit[2], gaz))
             elif place and place not in missing:
                 missing.append(place)
+            bu = ((g.nodes[n["id"]].data.get("vitals") or {}).get("burial") or {})
+            bc, bplace = bu.get("coords"), str(bu.get("place") or "")
+            if isinstance(bc, (list, tuple)) and len(bc) == 2:
+                try:
+                    row["burial"] = {"lat": float(bc[0]), "lon": float(bc[1]), "place": bplace, "exact": True}
+                except (TypeError, ValueError):
+                    pass
+            elif bplace:
+                bh = locate_place(gaz, bplace)
+                if bh:
+                    row["burial"] = {"lat": bh[0], "lon": bh[1], "place": bplace, "exact": False}
             people.append(row)
         lines.append({"key": line["key"], "title": line["title"], "shared_parent": line["key"] in ("fm", "mf"), "people": people})
     return {"root": root, "lines": lines, "missing": missing, "choices": data["choices"]}

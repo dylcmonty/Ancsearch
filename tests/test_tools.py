@@ -343,3 +343,31 @@ people:
     assert {"given": "", "surname": "Sample"} in store.load("0-FM").data["identity"]["alt_names"]
     assert store.load("0-MM").name == "William Example"                  # not renamed
     assert {"given": "Bill", "surname": "Example"} in store.load("0-MM").data["identity"]["alt_names"]
+
+
+def test_burial_location_editor(imported):
+    from ancsearch.profiles import validate_data
+    from ancsearch.web.app import create_app
+    store, _ = imported
+    app = create_app(store)
+    c = app.test_client()
+    assert b"set location on map" in c.get("/p/0-MM").data          # deceased: burial row offered
+    page = c.get("/p/0-MM/burial").get_data(as_text=True)
+    assert "Show satellite imagery" in page and "arcgisonline" in page and "William Example" in page
+    assert c.post("/p/0-MM/burial", data={"place": "X", "lat": "abc", "lon": "1"}).status_code == 200   # rejected, re-shown
+    r = c.post("/p/0-MM/burial", data={"place": "Example Cemetery, Springfield", "lat": "39.78171234", "lon": "-89.65"})
+    assert r.status_code == 302
+    b = store.load("0-MM").data["vitals"]["burial"]
+    assert b["coords"] == [39.781712, -89.65] and b["place"] == "Example Cemetery, Springfield"
+    assert b"39.78171" in c.get("/p/0-MM").data
+    from ancsearch.export.gedcom import export
+    assert "4 LATI N39.781712" in export(store) and "4 LONG W89.650000" in export(store)
+    d = c.get("/api/map").get_json()
+    row = next(p for l in d["lines"] for p in l["people"] if p["id"] == "0-MM")
+    assert row["burial"] == {"lat": 39.781712, "lon": -89.65, "place": "Example Cemetery, Springfield", "exact": True}
+    c.post("/p/0-MM/burial", data={"clear": "1", "lat": "", "lon": ""})
+    assert "coords" not in store.load("0-MM").data["vitals"]["burial"]
+    assert validate_data({"identity": {}, "vitals": {"burial": {"coords": [91, 0]}}})
+    assert not validate_data({"identity": {}, "vitals": {"burial": {"coords": [45.1, -120]}}})
+    off = create_app(store, tiles="off").test_client().get("/p/0-MM/burial").get_data(as_text=True)
+    assert "arcgisonline" not in off and "turned off" in off
