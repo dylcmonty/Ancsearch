@@ -22,7 +22,7 @@ from typing import Any
 import yaml
 
 from .paths import Address, AddressError
-from .profiles import EVENT_TYPES, EVIDENCE_CLASSES, RESEARCH_STATUS, VITAL_KEYS, Store, blank, year_of
+from .profiles import EVENT_TYPES, EVIDENCE_CLASSES, RESEARCH_STATUS, VITAL_KEYS, Store, blank, coords_error, year_of
 from .sources import SOURCE_TYPES, Catalog, add_citation, citation
 from .tree import Graph
 from .workspace import Workspace
@@ -233,6 +233,15 @@ def _vital(cur: dict, val: Any, tag: str, ids: list[str], new: bool) -> dict:
     for part in ("note", "inferred"):
         if val.get(part) not in (None, "") and part not in cur:
             cur[part] = val[part]
+    c = val.get("coords")
+    if c is not None and not coords_error(c):
+        c = [float(c[0]), float(c[1])]
+        if not cur.get("coords"):
+            cur["coords"] = c
+            if val.get("coords_note"):
+                cur["coords_note"] = str(val["coords_note"])
+        elif [float(x) for x in cur["coords"]] != c and not any(alt.get("coords") == c for alt in cur.get("alternatives") or []):
+            cur.setdefault("alternatives", []).append({"coords": c, "from": tag})
     if ids:
         cur["sources"] = sorted(set((cur.get("sources") or []) + ids))
     return cur

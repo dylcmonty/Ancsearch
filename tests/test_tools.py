@@ -371,3 +371,19 @@ def test_burial_location_editor(imported):
     assert not validate_data({"identity": {}, "vitals": {"burial": {"coords": [45.1, -120]}}})
     off = create_app(store, tiles="off").test_client().get("/p/0-MM/burial").get_data(as_text=True)
     assert "arcgisonline" not in off and "turned off" in off
+
+
+def test_findings_burial_coords(imported, tmp_path):
+    import yaml
+    from ancsearch.research import apply_findings
+    store, _ = imported
+    f = tmp_path / "R9-bur.yaml"
+    f.write_text(yaml.safe_dump({"meta": {"tag": "R9-bur"}, "sources": {"cem": {"title": "Example cemetery survey"}},
+        "people": [{"address": "0-MM", "burial": {"place": "Example Cemetery", "coords": [39.5, -89.25]},
+                    "cites": [{"source": "cem"}]}]}))
+    apply_findings(store.ws, f)
+    assert store.load("0-MM").data["vitals"]["burial"]["coords"] == [39.5, -89.25]
+    f.write_text(f.read_text().replace("39.5", "40.5"))
+    apply_findings(store.ws, f)                                          # a differing position is kept as an alternative
+    b = store.load("0-MM").data["vitals"]["burial"]
+    assert b["coords"] == [39.5, -89.25] and b["alternatives"][0]["coords"] == [40.5, -89.25]

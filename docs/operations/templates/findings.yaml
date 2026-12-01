@@ -21,7 +21,7 @@ people:
     sex: M
     birth: {date: abt 1810, place: "Old Town, Example County, Exampleland"}
     death: {date: 12 Mar 1870, place: "Springfield, Example County, Exampleland"}
-    burial: {place: "Springfield Cemetery"}
+    burial: {place: "Springfield Cemetery", coords: [39.78, -89.65]}   # coords [lat, lon] only when a source states them
     alt_names: [{given: A., surname: Exampel}]
     events:
       - {type: marriage, date: 3 May 1838, place: "Example County", value: "with Ruth Sample"}
