@@ -31,6 +31,10 @@ sources:
     coverage: {region: US, period: "1950"}
     records: [census]
     access: bulk
+    how: >-
+      Search: https://1950census.archives.gov/api/search?state=<ST>&county=<County>&name=<surname>&size=100&page=1
+      (surname alone works best; the name index misreads given names). Page images:
+      https://1950census.archives.gov/iiif/2/<urlencoded image path>/full/3600,/0/default.jpg
     ai_use: unverified
     terms_checked: null
   - id: loc
