@@ -1,17 +1,18 @@
-"""The Tree view: the root at the foot of a trunk, the ``2**gens`` ancestor lines as coloured branches.
+"""The Tree view: the root at the foot of a trunk, the ancestor lines as coloured branches.
 
 What is drawn
 -------------
 * ``root`` and ``core``: the root and every ancestor up to the line heads.  Their edges carry one strand per
   line passing through them, so the trunk is a bundle that splits generation by generation.
-* ``line``: each line's head and every earlier father (a woman heads her father's line), in the line's colour;
-  the mother's direct maternal line branches off the all-mothers head and follows mothers.  A ``descends_from``
-  gap is a dashed stretch as tall as the generations it is thought to span.
+* ``line``: each line's head and its earlier generations, in the line's colour: a man's paternal (surname) line
+  through every earlier father; a woman's maternal line through every earlier mother, drawn only when its mt
+  haplogroup is known or it is the root's own (see ``views.lineage``).  A ``descends_from`` gap is a dashed stretch
+  as tall as the generations it is thought to span.
 * ``side`` (only with ``sides=True``): a direct paternal line that joins a coloured line through a woman: the
   mother of a man on a line followed up through her fathers.  Drawn as a thinner tributary in the same colour
   when it is at least ``side_min`` men long, or holds a notable person or a coat of arms.
-* ``branch``: white twigs leading from anything above to notable people (titles found in the name, such as
-  "King of ...", or a ``notable`` field on the profile).  The people in between are plain white dots.
+* ``branch``: gray twigs leading from anything above to notable people (titles found in the name, such as
+  "King of ...", or a ``notable`` field on the profile).  The people in between are plain gray dots.
 
 Each node gets ``x``/``y`` in pixels (``y`` grows upward from the root at 0, so the page flips it).  The layout
 is a tidy tree: every subtree is packed against its neighbours level by level (Reingold-Tilford style contours),
@@ -126,7 +127,7 @@ def _gap_gens(label: str) -> int:
 
 def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, gens: int = 4, rank: int = 2,
                 side_min: int = 3, limit: int = 900, sides: bool = False) -> dict:
-    """Nodes and edges of the Tree view, laid out.  ``rank`` (0-4) chooses how far down the titles the white
+    """Nodes and edges of the Tree view, laid out.  ``rank`` (0-4) chooses how far down the titles the gray
     branches reach (0 = no branches); ``limit`` caps how many branch dots are added."""
     data = views.lineage(g, root, use, gens)
     gens = data["gens"]
@@ -157,7 +158,7 @@ def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, ge
                                    side="father" if s[0] == "M" else "mother"):
                 at[s] = a
 
-    # coloured lines (the maternal line comes last and starts above the head it branches from)
+    # coloured lines, from their heads up
     line_nodes: list[tuple[str, dict]] = []
     for ln in data["lines"]:
         s, below, level = ln["suffix"], at.get(ln["suffix"][:-1]), len(ln["suffix"])
@@ -209,7 +210,7 @@ def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, ge
                 nodes[below]["main"] = x
             below = x
 
-    # white branches to notable ancestors: breadth-first from everything drawn so far, shortest attachment wins
+    # gray branches to notable ancestors: breadth-first from everything drawn so far, shortest attachment wins
     if rank > 0:
         pred: dict[str, str] = {}
         frontier = list(nodes)
@@ -252,6 +253,7 @@ def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, ge
     edges = [{"source": n["down"], "target": a, "gap": bool(n["gap"]) and n["kind"] not in ("head",)}
              for a, n in nodes.items() if n["down"]]
     legend = [{k: ln[k] for k in ("suffix", "title", "side", "follows", "color", "surname")} |
+              {"start": ln["start"]["name"] if ln["start"] else ""} |
               {"head": ln["chain"][0]["name"] if ln["chain"] else "", "gens": len(ln["chain"]),
                "end": ln["chain"][-1]["name"] if ln["chain"] else "",
                "terminal": ln["terminal"]["label"] if ln["terminal"] else ""} for ln in data["lines"]]

@@ -30,6 +30,8 @@ people:
       arms: {file: arms/example.svg, family: "Example of Old Town", blazon: "Azure, three fleurs-de-lis Or",
              source: "https://commons.wikimedia.org/wiki/File:…", license: "CC BY-SA 4.0"}   # never replaces one already set
     notable: "first of the name in Example County"   # optional: puts the person on the Tree's notable branches
+    haplogroups:                 # optional: a Y / mt result reported for this person (e.g. a relative's test);
+      mt: {value: H1c, status: inferred, basis: "maternal-line cousin's test (FTDNA mtFull)"}   # never replaces one set
     status: provisional          # hypothesis | provisional | documented | proven | disputed
     cites:
       - {source: death-register-1894, page: "p. 12, line 4", quote: "Ruth Example, dau. of Amos & Ruth",

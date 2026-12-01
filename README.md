@@ -54,7 +54,7 @@ ancsearch serve
 | `merge SRC DST --no-dry-run` | Fold a duplicate profile into another; SRC becomes an alias (`--drop-position` if SRC's position is wrong) |
 | `graft OLD NEW --no-dry-run` | Move a misplaced branch onto its correct position, merging with people already there |
 | `export gedcom` | GEDCOM 5.5.1 export (living people redacted by default) |
-| `serve` | Local website on 127.0.0.1: the Tree (ancestor lines drawn as a tree, with coats of arms or silhouettes on the dots), the Lineage stacks (16 surname lines plus the maternal line), the Map (births, deaths, burials and places lived, per line), person pages with a facts timeline, people list, search, a picture page for arms and portraits, and a burial-location editor. The editor's satellite map is the only online part, and it stays off until you click to show it. Use `--tiles off` to remove it. |
+| `serve` | Local website on 127.0.0.1: the Tree (ancestor lines drawn as a tree, with coats of arms or silhouettes on the dots), the Lineage stacks (the great-great-grandfathers' surname lines, plus the maternal lines whose haplogroup is known), the Map (births, deaths, burials and places lived, per line), person pages with a facts timeline, people list, search, a picture page for arms and portraits, and a burial-location editor. The editor's satellite map is the only online part, and it stays off until you click to show it. Use `--tiles off` to remove it. |
 
 ## Documentation
 

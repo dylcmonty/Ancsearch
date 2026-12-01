@@ -190,7 +190,7 @@ function build(world, d) {
   const placeLine = (lab, e) => e && (e.place || e.lat != null) ? `<div class="pl"><b>${lab}</b> ${esc(e.date ? yr(e.date) + ' ' : '')}${esc(e.place || '')}${e.lat == null ? ' <em>(not located)</em>' : e.approx ? ' <em>(region only)</em>' : ''}${e.inferred ? ' <em>(inferred)</em>' : ''}</div>` : '';
   const block = set => {
     const loc = set.people.filter(p => p.lat != null).length;
-    const name = set.line ? `${esc(set.line.follows === 'mother' ? 'Maternal line' : (set.line.surname || (set.people[0] || {}).name || 'not recorded'))} <span class="muted">${esc(set.title)}</span>` : esc(set.title);
+    const name = set.line ? `${esc(set.line.follows === 'mother' ? ((set.line.start || {}).name || 'Maternal line') : (set.line.surname || (set.people[0] || {}).name || 'not recorded'))} <span class="muted">${esc(set.title)}</span>` : esc(set.title);
     return `<h3 class="lt" style="--c:${set.color}"><input type="checkbox" data-hide="${esc(set.key)}" ${hidden.has(set.key) ? '' : 'checked'}><i></i>${name}
         <span class="muted">${loc}/${set.people.length}</span></h3>
       <ol data-set="${esc(set.key)}" class="${hidden.has(set.key) ? 'off' : ''}" style="--c:${set.color}">` +

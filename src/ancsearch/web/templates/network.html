@@ -116,11 +116,9 @@ function showLines() {
   };
   // the fork: each ancestor between the root and the line heads is a card with its two parents' groups beside it
   const nest = s => {
-    if (s.length === G) {                    // a line head; the maternal line branches off the all-mothers head
-      const ln = d.lines.find(l => l.suffix === s && l.follows === 'father');
-      const mt = d.lines.find(l => l.suffix === s + 'F' && l.follows === 'mother');
-      if (!mt || !ln.chain.length) return row(ln) + (mt ? row(mt) : '');
-      return `<div class="s-group">${pcard(ln.chain[0], 'mid')}<div class="s-fork"></div><div class="s-rows">${row(ln, 1)}${row(mt)}</div></div>`;
+    if (s.length === G) {                    // a line head: a man's paternal line, or a woman's maternal line if drawn
+      const ln = d.lines.find(l => l.suffix === s);
+      return ln ? row(ln) : '';
     }
     const n = d.ancestors[s], cls = s.length === 1 ? 'parent' : 'mid';
     const self = n ? pcard(n, cls) : `<span class="s-card ${cls} none">not recorded</span>`;
@@ -130,7 +128,7 @@ function showLines() {
   strip.innerHTML = `<button class="s-root" data-id="${esc(d.root.id)}">${esc(d.root.name)}</button><div class="s-fork"></div>
     <div class="s-groups">${nest('M') + nest('F')}</div><svg class="s-links"><path id="forkpath"/></svg>
     <div class="s-cap"><span>each bar is one generation · hover for the person, click to open their local tree</span>
-      <span>longest: ${longest.map(l => `${esc(l.follows === 'mother' ? 'maternal line' : (l.surname || l.chain[0].name))} ${l.chain.length + l.suffix.length}`).join(' · ')} generations</span></div>`;
+      <span>longest: ${longest.map(l => `${esc(l.follows === 'mother' ? ((l.start || {}).name || l.chain[0].name) + ' (maternal)' : (l.surname || l.chain[0].name))} ${l.chain.length + l.suffix.length}`).join(' · ')} generations</span></div>`;
   sizeStrip();
   document.getElementById('people').innerHTML =
     Object.values(byId).map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');

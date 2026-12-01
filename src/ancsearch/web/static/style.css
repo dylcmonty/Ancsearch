@@ -333,12 +333,12 @@ button.link { background:none; border:0; }
 #tree .strand.gap { stroke-dasharray:7 6; opacity:.8; }
 #tree .strand.side { stroke-width:1.8; opacity:.62; stroke-dasharray:none; }
 #tree .strand.root { opacity:.55; }
-#tree .twig { fill:none; stroke:#ecebe6; stroke-width:1.2; opacity:.42; }
+#tree .twig { fill:none; stroke:#9a9a95; stroke-width:1.2; opacity:.6; }
 #tree .dot { cursor:pointer; }
 #tree .dot .disc { fill:color-mix(in srgb, var(--c) 22%, #121212); }
 #tree .dot .ring { fill:none; stroke:var(--c); stroke-width:2.2; }
 #tree .dot .sil { fill:color-mix(in srgb, var(--c) 78%, #fff); opacity:.9; }
-#tree .dot .plain { fill:#ecebe6; stroke:#000; stroke-width:1; }
+#tree .dot .plain { fill:#9a9a95; stroke:#000; stroke-width:1; }
 #tree .dot.k-root .ring { stroke-width:3.2; } #tree .dot.k-end .ring { stroke-width:3; }
 #tree .dot.k-notable .disc { fill:#1c1c1a; } #tree .dot.k-notable .ring { stroke:#ecebe6; stroke-width:2; }
 #tree .dot.st-hypothesis .ring { stroke-dasharray:4 3; }
@@ -359,7 +359,8 @@ button.link { background:none; border:0; }
 #treelegend ol li > i { flex:none; width:12px; height:12px; margin-top:3px; border-radius:50%; background:var(--c); }
 #treelegend .key li { font-size:12px; color:#c9c9c5; padding:3px 0; display:flex; gap:8px; align-items:center; }
 #treelegend .k { flex:none; display:inline-block; width:22px; height:0; border-top:2px solid #888; }
-#treelegend .k.thin { border-top:1.6px solid #8fb08f; opacity:.8; } #treelegend .k.white { border-top:1.4px solid #ecebe6; opacity:.7; }
+#treelegend .k.thin { border-top:1.6px solid #8fb08f; opacity:.8; } #treelegend .k.gray { border-top:1.4px solid #9a9a95; opacity:.8; }
+#treelegend .k.pale { border-top:3px solid #f8efb2; }
 #treelegend .k.gap { border-top:2px dashed var(--gap); }
 #treelegend .kd { flex:none; width:22px; text-align:center; }
 .hc-pic { width:40px; height:40px; border-radius:50%; object-fit:cover; background:#111; flex:none; }

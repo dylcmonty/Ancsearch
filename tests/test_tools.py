@@ -224,7 +224,8 @@ def test_map_view(imported):
     c = create_app(store).test_client()
     assert c.get("/map").status_code == 200
     d = c.get("/api/map?gens=2").get_json()
-    assert [l["key"] for l in d["lines"]] == ["ff", "fm", "mf", "mm", "mt"] and d["lines"][0]["people"][0]["id"] == "0-MM"
+    # the two paternal lines and the mother's maternal line; the father's mother's line has no haplogroup, so it is left out
+    assert [l["key"] for l in d["lines"]] == ["MM", "FM", "FF"] and d["lines"][0]["people"][0]["id"] == "0-MM"
     father = next(p for p in d["core"] if p["suffix"] == "M")
     assert (father["id"], father["lat"], father["lon"], father["approx"]) == ("0-M", 40.0, -90.0, True)
     assert father["birth"]["approx"] is True and father["birth"]["inferred"] is True
@@ -233,6 +234,7 @@ def test_map_view(imported):
 
 
 def test_lineage_stacks(imported):
+    from ancsearch.web import views
     from ancsearch.web.app import create_app
     store, _ = imported
     for a, hg in (("0-M", {"y": {"value": "R-M269", "status": "observed"}, "mt": {"value": "K1", "status": "observed"}}),
@@ -244,14 +246,17 @@ def test_lineage_stacks(imported):
     assert c.get("/lineage").status_code == 200 and c.get("/network").status_code == 200
     d = c.get("/api/lineage?gens=2").get_json()
     lines = {l["key"]: l for l in d["lines"]}
-    assert list(lines) == ["ff", "fm", "mf", "mm", "mt"] and d["root"]["id"] == "0"
-    assert lines["ff"]["parent"]["id"] == "0-M" and lines["ff"]["chain"][0]["id"] == "0-MM"
-    assert lines["ff"]["terminal"]["value"] == "R-M269"          # the father's Y
-    assert all(lines[k]["follows"] == "father" for k in ("ff", "fm", "mf", "mm"))    # surname lines only ...
-    assert lines["fm"]["terminal"] is None                       # ... so the father's mt is not drawn
-    assert lines["mf"]["terminal"] is None                       # a mother carries no Y
-    mt = lines["mt"]                                             # ... except the mother's direct maternal line
-    assert (mt["follows"], mt["suffix"], mt["side"], mt["terminal"]["value"]) == ("mother", "FFF", "mother", "H1")
+    assert list(lines) == ["MM", "MF", "FM", "FF"] and d["root"]["id"] == "0"
+    assert lines["MM"]["parent"]["id"] == "0-M" and lines["MM"]["chain"][0]["id"] == "0-MM"
+    assert lines["MM"]["terminal"]["value"] == "R-M269"          # the father's Y: a white tint
+    assert lines["MM"]["color"] == views.HAPLO_COLORS["MMMM"] and lines["FM"]["color"] == views.LINE_COLORS["FMMM"]
+    assert (lines["FM"]["follows"], lines["FM"]["terminal"]) == ("father", None)       # a mother carries no Y
+    fm = lines["MF"]                                             # the father's mt: his mother's maternal line
+    assert (fm["follows"], fm["chain"][0]["id"], fm["start"]["id"], fm["terminal"]["value"]) == ("mother", "0-MF", "0-MF", "K1")
+    assert fm["title"] == "Father's mother's maternal line" and fm["color"] == views.HAPLO_COLORS["MFFF"]
+    mt = lines["FF"]                                             # the mother's maternal line
+    assert (mt["follows"], mt["side"], mt["start"]["id"], mt["terminal"]["value"]) == ("mother", "mother", "0-F", "H1")
+    assert mt["title"] == "Mother's maternal line"
 
 
 def test_research_loop(imported, tmp_path):
@@ -320,7 +325,7 @@ def test_alternate_parent_lines(imported):
     assert d["choices"][0]["alternate"]["id"] == "1" and d["choices"][0]["recorded"]["id"] == "0-MM"
     alt = views.lineage(g, "0", {"0-M": "1"}, gens=2)
     assert alt["lines"][0]["chain"][0]["id"] == "1" and alt["choices"][0]["active"] is True
-    assert alt["lines"][1]["chain"][0]["id"] == "0-MF"                 # the mother's side is unchanged
+    assert [l["chain"] for l in alt["lines"][1:]] == [l["chain"] for l in d["lines"][1:]]    # the other lines are unchanged
     row = next(r for r in frontier(g, "0") if r["address"] == "1")
     assert row["via"] == "alternate father of 0-M"
     c = create_app(store).test_client()
@@ -396,9 +401,9 @@ def test_findings_burial_coords(imported, tmp_path):
     assert b["coords"] == [39.5, -89.25] and b["alternatives"][0]["coords"] == [40.5, -89.25]
 
 
-def test_sixteen_lines_and_map_layers(imported):
-    """Four generations up gives 16 coloured lines (cool on the father's side, warm on the mother's); the map rows
-    carry birth, death, burial and lived places."""
+def test_lines_and_map_layers(imported):
+    """Four generations up gives 8 paternal lines (cool on the father's side, warm on the mother's) and the mother's
+    maternal line; a known haplogroup tints a line white.  The map rows carry birth, death, burial and lived places."""
     from ancsearch.web import views
     from ancsearch.web.app import create_app
     store, _ = imported
@@ -417,14 +422,16 @@ def test_sixteen_lines_and_map_layers(imported):
     (store.ws.research / "places.yaml").write_text('"Example County, USA": [40.0, -90.0]\n')
     c = create_app(store).test_client()
     d = c.get("/api/lineage").get_json()
-    assert d["gens"] == 4 and len(d["lines"]) == 17 and d["lines"][0]["suffix"] == "MMMM" and d["lines"][-1]["key"] == "mt"
+    assert d["gens"] == 4 and len(d["lines"]) == 9 and d["lines"][0]["suffix"] == "MMMM" and d["lines"][-1]["key"] == "FFFF"
     assert set(d["ancestors"]) >= {"M", "F", "MM", "MF", "MMM"}
     first = d["lines"][0]
     assert first["chain"][0]["id"] == "0-MMMM" and first["chain"][1]["id"] == "0-MMMMM" and first["surname"] == "Example"
-    assert first["terminal"]["value"] == "R-M269" and first["color"] == views.LINE_COLORS["MMMM"]
+    assert first["terminal"]["value"] == "R-M269" and first["color"] == views.HAPLO_COLORS["MMMM"]
     assert all(l["side"] == ("father" if l["suffix"][0] == "M" else "mother") for l in d["lines"])
-    assert len({l["color"] for l in d["lines"]}) == 17
-    assert views.line_color("MM") == views.LINE_COLORS["MMMM"] and views.line_title("MF") == "Father's mother's line"
+    assert len({l["color"] for l in d["lines"]}) == 9 and [l["suffix"][-1] for l in d["lines"]].count("F") == 1
+    assert views.line_color("MM") == views.LINE_COLORS["MMMM"] and views.line_color("MM", True) == views.HAPLO_COLORS["MMMM"]
+    assert views.line_color("MF") == views.HAPLO_COLORS["MFFF"] and views.line_title("MF") == "Father's mother's line"
+    assert views.line_color("MFMM", True) == views._tint(views.LINE_COLORS["MFMM"])
     m = c.get("/api/map").get_json()
     row = m["lines"][0]["people"][0]
     assert row["death"]["lat"] == 40.0 and row["death"]["approx"] is True
@@ -437,7 +444,7 @@ def test_sixteen_lines_and_map_layers(imported):
 
 
 def test_family_tree_view(imported, tmp_path):
-    """The Tree: coloured lines, white branches to titled ancestors, side paternal lines, arms carried down."""
+    """The Tree: coloured lines, gray branches to titled ancestors, side paternal lines, arms carried down."""
     from ancsearch import tree
     from ancsearch.web import familytree as ft
     from ancsearch.web.app import create_app
@@ -457,7 +464,7 @@ def test_family_tree_view(imported, tmp_path):
     g = tree.build(store)
     assert ft.notability(g.nodes["0-MMMMFFM"]) == (1, "King of Exampleland")
     assert ft.notability(g.nodes["0-MMMMFMMMM"]) == (0, "")              # a given name, not a title
-    by = {n["id"]: n for n in ft.family_tree(g, "0", rank=2)["nodes"]}      # default: coloured lines + white branches
+    by = {n["id"]: n for n in ft.family_tree(g, "0", rank=2)["nodes"]}      # default: coloured lines + gray branches
     assert by["0-MMMMF"]["kind"] == "branch" and "0-MMMMFMMMM" not in by
     d = ft.family_tree(g, "0", rank=2, sides=True)
     by = {n["id"]: n for n in d["nodes"]}
@@ -517,30 +524,43 @@ people:
     assert validate_data({"identity": {}, "media": {"arms": {"file": "../x.svg"}}})
 
 
-def test_surname_lines_and_maternal_line(imported):
-    """Every line is a surname line (a woman heads her father's); the maternal line branches off the all-mothers head."""
+def test_paternal_and_maternal_lines(imported, tmp_path):
+    """Men head paternal lines; a woman's maternal line is drawn when its mt haplogroup is known (here from a
+    findings file) or when it is the root's own."""
     from ancsearch import tree
+    from ancsearch.research import apply_findings
     from ancsearch.web import familytree as ft
     from ancsearch.web import views
     store, _ = imported
     for a, given, sex, sur in (("0-F", "Mae", "F", "Sample"), ("0-FF", "Ida", "F", "Old"), ("0-FFF", "Ora", "F", "Elder"),
                                ("0-FFFF", "Una", "F", "Carr"), ("0-FFFFM", "Abe", "M", "Carr"), ("0-FFFFF", "Eve", "F", "Stone"),
-                               ("0-FFFFFF", "Ivy", "F", "Moss"), ("0-MMM", "Amos", "M", "Example"), ("0-MMMF", "Ruth", "F", "Wells"),
-                               ("0-MMMFM", "Josiah", "M", "Wells"), ("0-MMMFMM", "Jared", "M", "Wells")):
+                               ("0-FFFFFF", "Ivy", "F", "Moss"), ("0-MM", "Ned", "M", "Example"), ("0-MMM", "Amos", "M", "Example"),
+                               ("0-MMMF", "Ruth", "F", "Wells"), ("0-MMMFM", "Josiah", "M", "Wells"), ("0-MMF", "Fern", "F", "Dale"),
+                               ("0-MMFF", "Gail", "F", "Hart")):
         if not store.exists(a):
             store.save(a, {"identity": {"name": {"given": given, "surname": sur}, "sex": sex}})
+    f = tmp_path / "R2-mt.yaml"
+    f.write_text("""
+meta: {tag: R2-mt, date: 2026-01-02}
+people:
+  - {address: 0-MMF, haplogroups: {mt: {value: U5, status: inferred, basis: "maternal-line cousin's test"}}}
+  - {address: 0-MMMF, haplogroups: {mt: {value: J1, status: maybe}}}
+""")
+    rep = apply_findings(store.ws, f)
+    assert len(rep["errors"]) == 1 and "status" in rep["errors"][0]
+    assert store.load("0-MMF").data["genetics"]["haplogroups"]["mt"]["value"] == "U5"
     g = tree.build(store)
-    d = views.lineage(g, "0")
-    lines = {l["key"]: l for l in d["lines"]}
-    w = lines["MMMF"]
-    assert [c["id"] for c in w["chain"]] == ["0-MMMF", "0-MMMFM", "0-MMMFMM"] and w["follows"] == "father"
-    assert w["surname"] == "Wells" and w["title"].endswith("mother's paternal line")
-    assert [c["id"] for c in lines["FFFF"]["chain"]] == ["0-FFFF", "0-FFFFM"]
-    mt = lines["mt"]
-    assert [c["id"] for c in mt["chain"]] == ["0-FFFFF", "0-FFFFFF"] and mt["color"] == views.MATERNAL_COLOR
+    lines = {l["key"]: l for l in views.lineage(g, "0")["lines"]}
+    assert "MMMF" not in lines and lines["MMMM"]["follows"] == "father"     # an untested woman heads no line
+    own = lines["FFFF"]
+    assert [c["id"] for c in own["chain"]] == ["0-FFFF", "0-FFFFF", "0-FFFFFF"] and own["start"]["id"] == "0-F"
+    hart = lines["MMFF"]
+    assert (hart["chain"][0]["id"], hart["start"]["id"], hart["terminal"]["value"]) == ("0-MMFF", "0-MMF", "U5")
+    assert hart["title"] == "Father's father's mother's maternal line" and hart["color"] == views.HAPLO_COLORS["MMFF"]
     by = {n["id"]: n for n in ft.family_tree(g, "0", rank=0)["nodes"]}
-    assert by["0-FFFFF"]["down"] == "0-FFFF" and by["0-FFFFF"]["line"] == "FFFFF" and by["0-FFFFF"]["color"] == views.MATERNAL_COLOR
-    assert by["0-FFFF"]["lines"] == ["FFFF", "FFFFF"] and by["0-FFFFM"]["line"] == "FFFF"
-    assert by["0-FFFFF"]["level"] == 5 and "FFFFF" in by["0-FF"]["lines"]
+    assert by["0-FFFF"]["kind"] == "head" and by["0-FFFFF"]["down"] == "0-FFFF" and by["0-FFFFF"]["line"] == "FFFF"
+    assert "FFFF" in by["0-FF"]["lines"] and "MMFF" in by["0-MM"]["lines"] and by["0-MMFF"]["down"] == "0-MMF"
+    assert "0-FFFFM" not in by and "0-MMMF" not in by
     m = views.line_places(g, {}, "0")
-    assert m["lines"][-1]["child"] == "FFFF" and m["lines"][-1]["people"][0]["id"] == "0-FFFFF"
+    mt = next(l for l in m["lines"] if l["key"] == "FFFF")
+    assert mt["child"] == "FFF" and mt["people"][0]["id"] == "0-FFFF" and mt["start"]["id"] == "0-F"

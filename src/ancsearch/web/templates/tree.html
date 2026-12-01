@@ -5,7 +5,7 @@
 {% block body %}
 <div class="treebar">
   {{ viewtabs(view, focus) }}
-  <label class="small">White branches to <select id="rank">
+  <label class="small">Gray branches to <select id="rank">
     <option value="0">none</option>
     {% for r, label in ranks.items() %}<option value="{{ r }}"{{ ' selected' if r == 2 }}>{{ label }}</option>{% endfor %}
   </select></label>
@@ -36,7 +36,7 @@ const NS = 'http://www.w3.org/2000/svg', rankSel = document.getElementById('rank
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const R = { root: 20, core: 13, head: 13, line: 9, end: 13, side: 7, 'side-end': 9, branch: 3.5, notable: 11 };
 const LABELLED = new Set(['root', 'core', 'head', 'end', 'side-end', 'notable']);
-const WHITE = '#ecebe6';
+const WHITE = '#ecebe6', GRAY = '#9a9a95';
 let view = { x: 0, y: 0, w: 1000, h: 600 }, data = null, byId = {};
 
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
@@ -148,7 +148,7 @@ function drawEdges() {
 function dot(n) {
   const g = el('g', { class: `dot k-${n.kind} st-${n.status}${n.note ? ' ph' : ''}${LABELLED.has(n.kind) || (n.image && n.image.own) ? ' lab' : ''}`,
     transform: `translate(${n.x} ${Y(n)})`, 'data-id': n.id }, gDots);
-  const c = n.kind === 'root' || n.kind === 'core' || n.kind === 'branch' || n.kind === 'notable' ? WHITE : n.color;
+  const c = n.kind === 'root' || n.kind === 'core' ? WHITE : n.kind === 'branch' || n.kind === 'notable' ? GRAY : n.color;
   g.style.setProperty('--c', c);
   const r = R[n.kind] || 8;
   if (n.kind === 'branch') { el('circle', { r, class: 'plain' }, g); return; }
@@ -174,7 +174,7 @@ function dot(n) {
 function draw() {
   byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
   drawEdges(); gDots.innerHTML = '';
-  // plain white dots first, so the picture dots sit on top
+  // plain gray dots first, so the picture dots sit on top
   data.nodes.filter(n => n.kind === 'branch').forEach(dot);
   data.nodes.filter(n => n.kind !== 'branch').forEach(dot);
   labelled = data.nodes.filter(n => n.kind !== 'branch' || namesBox.checked).sort((a, b) => (PRIO[a.kind] ?? 6) - (PRIO[b.kind] ?? 6) || a.level - b.level);
@@ -184,13 +184,14 @@ function draw() {
 // ---- legend
 function drawLegend() {
   const side = s => data.lines.filter(l => l.side === s).map(l => `<li data-line="${esc(l.suffix)}" style="--c:${l.color}">
-      <i></i><div><b>${esc(l.follows === 'mother' ? 'Maternal line' : (l.surname || l.head || 'not recorded'))}</b> <span class="muted small">${esc(l.title)}</span>
+      <i></i><div><b>${esc(l.follows === 'mother' ? (l.start || 'Maternal line') : (l.surname || l.head || 'not recorded'))}</b> <span class="muted small">${esc(l.title)}</span>
       <div class="small muted">${l.gens ? `${l.gens} generation${l.gens > 1 ? 's' : ''}${l.gens > 1 ? ' · to ' + esc(l.end) : ''}` : 'no one recorded'}${l.terminal ? ' · ' + esc(l.terminal) : ''}</div></div></li>`).join('');
   const nb = data.nodes.filter(n => n.kind === 'notable').length, ns = data.nodes.filter(n => n.kind === 'side-end').length;
   legend.innerHTML = `<h3>Father's side</h3><ol>${side('father')}</ol><h3>Mother's side</h3><ol>${side('mother')}</ol>
     <h3>Key</h3><ul class="key">
       ${ns ? `<li><i class="k thin"></i>direct paternal line joining a coloured line (${ns})</li>` : ''}
-      <li><i class="k white"></i>to a notable ancestor (${nb} shown); white dots are the people in between</li>
+      <li><i class="k pale"></i>white-tinted line: its haplogroup is known (Y-DNA for a paternal line, mtDNA for a maternal one)</li>
+      <li><i class="k gray"></i>to a notable ancestor (${nb} shown); gray dots are the people in between</li>
       <li><i class="k gap"></i>research gap (dashed)</li>
       <li><span class="kd">⛨</span>coat of arms where recorded, carried down the father's line; otherwise a silhouette</li>
     </ul><p class="small muted">Hover a dot for the person, click to open the profile. Click a line above to go to it.</p>`;
@@ -218,7 +219,7 @@ gDots.addEventListener('mouseover', e => {
     (n.title ? `<div class="hc-row"><b>${esc(n.title)}</b></div>` : '') +
     (n.birth ? `<div class="hc-row"><b>Born</b> ${esc(n.birth)}</div>` : '') +
     (n.death ? `<div class="hc-row"><b>Died</b> ${esc(n.death)}</div>` : '') +
-    (line ? `<div class="hc-row"><i class="hc-sw" style="background:${line.color}"></i>${esc([line.follows === 'mother' ? '' : line.surname, line.title].filter(Boolean).join(' · '))}${n.kind.startsWith('side') ? ' (joins it through a paternal line)' : ''}</div>` : '') +
+    (line ? `<div class="hc-row"><i class="hc-sw" style="background:${line.color}"></i>${esc([line.follows === 'mother' ? line.start : line.surname, line.title].filter(Boolean).join(' · '))}${n.kind.startsWith('side') ? ' (joins it through a paternal line)' : ''}</div>` : '') +
     (n.kind === 'branch' || n.kind === 'notable' ? '<div class="hc-row muted">on the way to a notable ancestor</div>' : '') +
     (im && im.kind === 'arms' ? `<div class="hc-row small">Arms${im.family ? ' of ' + esc(im.family) : ''}${im.from ? ', carried down from ' + esc(im.from) : ''}</div>` : '') +
     (n.gap ? `<div class="hc-row small"><b>Research gap</b> below: ${esc(n.gap)}</div>` : '') +

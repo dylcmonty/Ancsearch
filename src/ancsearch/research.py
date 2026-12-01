@@ -22,7 +22,8 @@ from typing import Any
 import yaml
 
 from .paths import Address, AddressError
-from .profiles import EVENT_TYPES, EVIDENCE_CLASSES, RESEARCH_STATUS, VITAL_KEYS, Store, blank, coords_error, year_of
+from .profiles import (EVENT_TYPES, EVIDENCE_CLASSES, GENETIC_STATUS, RESEARCH_STATUS, VITAL_KEYS, Store, blank,
+                       coords_error, year_of)
 from .sources import SOURCE_TYPES, Catalog, add_citation, citation
 from .tree import Graph
 from .workspace import Workspace
@@ -360,6 +361,14 @@ def apply_findings(ws: Workspace, path: str | Path, *, dry_run: bool = False) ->
                     d.setdefault("media", {})[kind] = {k: str(v) for k, v in m.items() if v not in (None, "")}
             if p.get("notable") not in (None, "") and "notable" not in d:
                 d["notable"] = p["notable"]
+            for kind, h in (p.get("haplogroups") or {}).items():     # a reported Y / mt result: never replaces one
+                if kind not in ("y", "mt") or not isinstance(h, dict) or not h.get("value"):
+                    raise ResearchError(f"haplogroups.{kind} needs kind y or mt and a value")
+                if h.get("status", "unknown") not in GENETIC_STATUS:
+                    raise ResearchError(f"haplogroups.{kind}.status must be one of {GENETIC_STATUS}")
+                hg = d.setdefault("genetics", {}).setdefault("haplogroups", {})
+                if not (hg.get(kind) or {}).get("value"):
+                    hg[kind] = {k: str(v) for k, v in h.items() if v not in (None, "")} | ({"sources": ids} if ids else {})
             bio = str(p.get("biography") or "").strip()
             if bio and bio not in (d.get("biography") or ""):
                 d["biography"] = ((d.get("biography") or "").rstrip() + "\n\n" + bio).strip() + "\n"
