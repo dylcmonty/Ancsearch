@@ -135,6 +135,16 @@ def validate_data(data: Any) -> list[str]:
             errs.append(f"sources[{i}] needs an id")
         elif s.get("status", "unreviewed") not in SOURCE_STATUS:
             errs.append(f"sources[{i}].status must be one of {SOURCE_STATUS}")
+    media = data.get("media") or {}
+    if not isinstance(media, dict):
+        errs.append("media must be a mapping (arms, portrait)")
+    else:
+        for k, m in media.items():
+            f = (m or {}).get("file") if isinstance(m, dict) else m
+            if k not in ("arms", "portrait"):
+                errs.append(f"media.{k}: use arms or portrait")
+            elif not f or str(f).startswith(("/", "\\")) or ".." in str(f).replace("\\", "/").split("/"):
+                errs.append(f"media.{k}.file must be a path inside the workspace media/ folder")
     r = data.get("research", {}) or {}
     if r.get("status", "provisional") not in RESEARCH_STATUS:
         errs.append(f"research.status must be one of {RESEARCH_STATUS}")

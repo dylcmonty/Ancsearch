@@ -6,25 +6,36 @@
 <div class="treebar">
   {{ viewtabs(view, focus) }}
   <button id="fit">Fit</button>
-  <label class="small"><input type="checkbox" id="showbur"> burials</label>
+  <span class="layerset small">
+    <label><input type="checkbox" data-layer="births" checked><i class="sym b"></i>births</label>
+    <label><input type="checkbox" data-layer="routes" checked>birthplace routes</label>
+    <label><input type="checkbox" data-layer="deaths"><i class="sym d"></i>deaths</label>
+    <label><input type="checkbox" data-layer="burials"><i class="sym u"></i>burials</label>
+    <label><input type="checkbox" data-layer="lived"><i class="sym l"></i>lived</label>
+    <label><input type="checkbox" data-layer="lives">life paths</label>
+  </span>
   <span id="using" class="small muted"></span>
-  <span class="legend"><i class="sw dot"></i>father's father <i class="sw dot fm"></i>father's mother <i class="sw dot mf"></i>mother's father
-    <i class="sw dot mm"></i>mother's mother <i class="sw dot ap"></i>region only or inferred
-    <i class="sw gap seg"></i>generations with no located birthplace in between <i class="sw bur"></i>burial (square; hollow = place only)</span>
+  <span class="legend">hollow or dashed = region only (exact place not in the gazetteer) · dashed route = generations with no located birthplace in between</span>
 </div>
 <div class="mapwrap">
-  <svg id="map" xmlns="http://www.w3.org/2000/svg"><path id="land"/><path id="lines"/><g id="routes"></g><g id="marks"></g><g id="burials" hidden></g></svg>
+  <svg id="map" xmlns="http://www.w3.org/2000/svg"><path id="land"/><path id="lines"/>
+    <g id="L-lives" hidden></g><g id="L-routes"></g><g id="L-lived" hidden></g><g id="L-burials" hidden></g><g id="L-deaths" hidden></g><g id="L-births"></g></svg>
   <aside id="maplist"></aside>
 </div>
 <div id="card" class="hovercard" hidden></div>
 <script>
+(() => {
 const ROOT = {{ root|tojson }};
 const svg = document.getElementById('map'), card = document.getElementById('card'), list = document.getElementById('maplist');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const NS = 'http://www.w3.org/2000/svg', CORE = '#e8e8e4';
 // Web-Mercator in "world units": x 0..360, y grows southward.
 const px = lon => lon + 180;
 const py = lat => 180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + Math.max(-84, Math.min(84, lat)) * Math.PI / 360));
-let view = { x: 0, y: 0, w: 360, h: 180 }, groups = [], burials = [], data = null;
+let view = { x: 0, y: 0, w: 360, h: 180 }, groups = [], marks = [], data = null;
+const L = k => document.getElementById('L-' + k);
+const LAYER_KEY = 'ancsearch.map.layers', HIDE_KEY = 'ancsearch.map.hidden.' + ROOT;
+const hidden = new Set((localStorage.getItem(HIDE_KEY) || '').split(',').filter(Boolean));
 
 function ringPath(flat, close) {
   let d = '';
@@ -40,10 +51,15 @@ function applyView() {
     gp.label.setAttribute('x', gp.x + 10 * u); gp.label.setAttribute('y', gp.y + 4 * u);
     gp.label.setAttribute('font-size', 11.5 * u);
   });
-  burials.forEach(b => { const r = 4.5 * u; b.el.setAttribute('x', b.x - r); b.el.setAttribute('y', b.y - r);
-    b.el.setAttribute('width', 2 * r); b.el.setAttribute('height', 2 * r); b.el.setAttribute('stroke-width', 1.5 * u); });
+  marks.forEach(m => {
+    const r = m.size * u;
+    if (m.shape === 'rect') { m.el.setAttribute('x', m.x - r); m.el.setAttribute('y', m.y - r); m.el.setAttribute('width', 2 * r); m.el.setAttribute('height', 2 * r); m.el.setAttribute('stroke-width', 1.5 * u); }
+    else if (m.shape === 'diamond') m.el.setAttribute('points', `${m.x},${m.y - r} ${m.x + r},${m.y} ${m.x},${m.y + r} ${m.x - r},${m.y}`);
+    else if (m.shape === 'tri') m.el.setAttribute('points', `${m.x},${m.y - r} ${m.x + r * 0.9},${m.y + r * 0.7} ${m.x - r * 0.9},${m.y + r * 0.7}`);
+  });
   const taken = [];                                         // hide labels that would sit on top of an earlier one
   groups.forEach(gp => {
+    if (gp.off) { gp.label.style.display = 'none'; return; }
     const b = { x: gp.x / u + 10, y: gp.y / u - 8, w: gp.label.textContent.length * 6.6, h: 15 };
     const hit = taken.some(t => b.x < t.x + t.w && t.x < b.x + b.w && b.y < t.y + t.h && t.y < b.y + b.h);
     gp.label.style.display = hit ? 'none' : '';
@@ -51,7 +67,8 @@ function applyView() {
   });
 }
 function fit() {
-  const pts = groups.length ? groups : [{ x: 100, y: 60 }, { x: 260, y: 140 }];
+  const on = [...groups.filter(g => !g.off), ...marks.filter(m => !m.off && !m.el.closest('g').hidden)];
+  const pts = on.length ? on : [{ x: 100, y: 60 }, { x: 260, y: 140 }];
   let x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x));
   let y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
   const ar = svg.clientWidth / svg.clientHeight;
@@ -62,7 +79,7 @@ function fit() {
 }
 function zoom(f, cx, cy) {                                  // keep the point under the cursor fixed
   const r = svg.getBoundingClientRect(), wx = view.x + (cx - r.left) / r.width * view.w, wy = view.y + (cy - r.top) / r.height * view.h;
-  const w = Math.max(1.5, Math.min(720, view.w * f)), k = w / view.w;
+  const w = Math.max(0.2, Math.min(720, view.w * f)), k = w / view.w;
   view = { x: wx - (wx - view.x) * k, y: wy - (wy - view.y) * k, w, h: view.h * k };
   applyView();
 }
@@ -77,7 +94,7 @@ svg.addEventListener('pointerup', () => drag = null);
 document.getElementById('fit').onclick = fit;
 window.addEventListener('resize', () => { view.h = view.w * svg.clientHeight / svg.clientWidth; applyView(); });
 
-const yr = p => (String(p.date).match(/\d{3,4}/) || [''])[0];
+const yr = s => (String(s || '').match(/\d{3,4}/) || [''])[0];
 function showCard(html, el) {
   card.innerHTML = html; card.hidden = false;
   const r = el.getBoundingClientRect();
@@ -85,13 +102,14 @@ function showCard(html, el) {
   if (x + 310 > window.innerWidth + window.scrollX) x = r.left - 312 + window.scrollX;
   card.style.left = Math.max(8, x) + 'px'; card.style.top = y + 'px';
 }
+const hover = (el, html) => { el.addEventListener('mouseenter', () => showCard(html(), el)); el.addEventListener('mouseleave', () => card.hidden = true); };
 function groupCard(gp) {
-  return `<div class="hc-name">${esc(gp.place)}</div>` + (gp.approx ? '<div class="muted">region only: the exact place is not in research/places.yaml</div>' : '') +
-    gp.people.map(p => `<div class="hc-row"><b>${esc(yr(p) || '?')}</b>${esc(p.name)} <span class="badge ${esc(p.status)}">${esc(p.status)}</span>${p.inferred ? ' <span class="badge hypothesis">place inferred</span>' : ''}</div>`).join('');
+  return `<div class="hc-name">Born at ${esc(gp.place)}</div>` + (gp.approx ? '<div class="muted">region only: the exact place is not in research/places.yaml</div>' : '') +
+    gp.people.map(p => `<div class="hc-row"><b>${esc(yr(p.date) || '?')}</b>${esc(p.name)} <span class="badge ${esc(p.status)}">${esc(p.status)}</span>${p.inferred ? ' <span class="badge hypothesis">place inferred</span>' : ''}</div>`).join('');
 }
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
 
-Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r.json()),
-             fetch(`{{ url_for('api_map') }}?root=${encodeURIComponent(ROOT)}&use=${encodeURIComponent(localStorage.getItem('ancsearch.use.' + ROOT) || '')}`).then(r => r.json())]).then(([world, d]) => {
+function build(world, d) {
   data = d;
   const active = (d.choices || []).filter(c => c.active);      // an alternate parent chosen in the Lineage view
   if (active.length) document.getElementById('using').innerHTML = active.map(c =>
@@ -99,56 +117,89 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
     ` · <a href="{{ url_for('network') }}">change in Lineage</a>`;
   document.getElementById('land').setAttribute('d', world.land.map(r => ringPath(r, true)).join(''));
   document.getElementById('lines').setAttribute('d', world.lines.map(r => ringPath(r, false)).join(''));
-  const NS = 'http://www.w3.org/2000/svg', routes = document.getElementById('routes'), marks = document.getElementById('marks');
-  let html = '';
-  d.lines.forEach(line => {
-    const located = [];                                    // consecutive people at one spot share a marker
-    let skipped = 0;
-    line.people.forEach(p => {
+  const coreBy = Object.fromEntries(d.core.map(p => [p.suffix, p]));
+  // every person drawn once: the root and the ancestors up to the line heads in a neutral colour, then each line
+  const sets = [{ key: 'core', color: CORE, people: d.core, title: 'Up to the line heads' },
+                ...d.lines.map(l => ({ key: l.suffix, color: l.color, people: l.people, title: l.title, line: l }))];
+  const seen = new Set();
+  sets.forEach(set => {
+    const tag = set.key, c = set.color;
+    // birthplaces: consecutive people at one spot share a marker; a route runs from the more recent to the earlier
+    const start = set.line ? coreBy[set.line.child] : null;
+    const seq = (start ? [start] : []).concat(set.people);
+    const located = []; let skipped = 0;
+    seq.forEach((p, i) => {
       if (p.lat == null) { skipped++; return; }
       const x = px(p.lon), y = py(p.lat), last = located[located.length - 1];
-      if (last && Math.abs(last.x - x) < 1e-6 && Math.abs(last.y - y) < 1e-6 && !skipped) { last.people.push(p); last.soft = last.soft && (p.approx || p.inferred); }
-      else located.push({ x, y, side: line.key, place: p.place, approx: p.approx, soft: p.approx || p.inferred, people: [p], skippedBefore: skipped });
+      const own = !(start && i === 0);                       // the start person belongs to the core set
+      if (last && Math.abs(last.x - x) < 1e-6 && Math.abs(last.y - y) < 1e-6 && !skipped) { if (own) { last.people.push(p); last.soft = last.soft && (p.approx || p.inferred); } }
+      else located.push({ x, y, tag, place: p.place, approx: p.approx, soft: p.approx || p.inferred, people: own ? [p] : [], skippedBefore: skipped });
       skipped = 0;
     });
-    located.forEach((gp, i) => {
-      if (i) {                                             // route from the more recent birthplace to the earlier one
-        const a = located[i - 1], seg = document.createElementNS(NS, 'line');
-        seg.setAttribute('x1', a.x); seg.setAttribute('y1', a.y); seg.setAttribute('x2', gp.x); seg.setAttribute('y2', gp.y);
-        seg.setAttribute('class', `route ${line.key}${gp.skippedBefore ? ' skip' : ''}`); routes.appendChild(seg);
-      }
-      gp.el = document.createElementNS(NS, 'circle');
-      gp.el.setAttribute('cx', gp.x); gp.el.setAttribute('cy', gp.y);
-      gp.el.setAttribute('class', `mark ${line.key}${gp.soft ? ' approx' : ''}`);
-      gp.label = document.createElementNS(NS, 'text');
-      const ys = gp.people.map(yr).filter(Boolean);
+    if (set.key !== 'core') located.forEach((gp, i) => {
+      if (!i) return;
+      const a = located[i - 1];
+      const seg = el('line', { x1: a.x, y1: a.y, x2: gp.x, y2: gp.y, class: `route lc${gp.skippedBefore ? ' skip' : ''}`, 'data-tag': tag }, L('routes'));
+      seg.style.setProperty('--c', c);
+    });
+    located.filter(gp => gp.people.length).forEach(gp => {
+      gp.el = el('circle', { cx: gp.x, cy: gp.y, class: `mark lc${gp.soft ? ' approx' : ''}`, 'data-tag': tag }, L('births'));
+      gp.el.style.setProperty('--c', c);
+      gp.label = el('text', { class: 'mlabel', 'data-tag': tag }, L('births'));
+      const ys = gp.people.map(p => yr(p.date)).filter(Boolean);
       gp.label.textContent = (gp.people[0].label || gp.place.split(',')[0]) + (ys.length ? ' · ' + (ys.length > 1 ? ys[ys.length - 1] + '–' + ys[0] : ys[0]) : '');
-      gp.label.setAttribute('class', 'mlabel');
-      gp.el.addEventListener('mouseenter', () => showCard(groupCard(gp), gp.el));
-      gp.el.addEventListener('mouseleave', () => card.hidden = true);
-      gp.el.addEventListener('click', () => { window.location = "{{ url_for('network') }}#" + encodeURIComponent(gp.people[0].id); });
-      marks.appendChild(gp.el); marks.appendChild(gp.label);
+      hover(gp.el, () => groupCard(gp));
+      gp.el.addEventListener('click', () => { window.location = '/p/' + encodeURIComponent(gp.people[0].id); });
       gp.people.forEach(p => p._g = groups.length);
       groups.push(gp);
     });
-    line.people.forEach(p => {                                // burial layer: one square per person with a placed burial
-      if (!p.burial || burials.some(b => b.id === p.id)) return;
-      const b = { id: p.id, x: px(p.burial.lon), y: py(p.burial.lat), p };
-      b.el = document.createElementNS(NS, 'rect');
-      b.el.setAttribute('class', `bur ${line.key}${p.burial.exact ? '' : ' approx'}`);
-      b.el.addEventListener('mouseenter', () => showCard(`<div class="hc-name">${esc(p.name)}</div><div>Burial: ${esc(p.burial.place || '')}</div>` +
-        (p.burial.exact ? `<div class="muted small">${p.burial.lat.toFixed(5)}, ${p.burial.lon.toFixed(5)}</div>` : '<div class="muted small">place only, no coordinates</div>'), b.el));
-      b.el.addEventListener('mouseleave', () => card.hidden = true);
-      b.el.addEventListener('click', () => { window.location = `/p/${encodeURIComponent(p.id)}/burial`; });
-      document.getElementById('burials').appendChild(b.el); burials.push(b);
+    if (set.key === 'core') {                                  // the fork below the lines: child to each parent
+      d.core.forEach(p => ['M', 'F'].forEach(k => {
+        const q = coreBy[p.suffix + k];
+        if (q && p.lat != null && q.lat != null) el('line', { x1: px(p.lon), y1: py(p.lat), x2: px(q.lon), y2: py(q.lat), class: 'route core', 'data-tag': 'core' }, L('routes'));
+      }));
+    }
+    set.people.forEach(p => {
+      if (seen.has(p.id)) return; seen.add(p.id);
+      const add = (layer, shape, size, cls, at, html) => {
+        const m = { x: px(at.lon), y: py(at.lat), shape, size, tag };
+        m.el = el(shape === 'rect' ? 'rect' : 'polygon', { class: `${cls} lc${at.approx ? ' approx' : ''}`, 'data-tag': tag }, L(layer));
+        m.el.style.setProperty('--c', c);
+        hover(m.el, html); marks.push(m); return m;
+      };
+      const head = `<div class="hc-name">${esc(p.name)}</div><div class="muted small">${esc(p.years || '')}</div>`;
+      if (p.death && p.death.lat != null) add('deaths', 'diamond', 5, 'dth', p.death, () => head + `<div class="hc-row"><b>Died</b> ${esc(p.death.date || '')} · ${esc(p.death.place)}</div>` + (p.death.approx ? '<div class="muted small">region only</div>' : ''))
+        .el.addEventListener('click', () => { window.location = '/p/' + encodeURIComponent(p.id); });
+      if (p.burial && p.burial.lat != null) add('burials', 'rect', 4.5, 'bur', p.burial, () => head + `<div class="hc-row"><b>Burial</b> ${esc(p.burial.place || '')}</div>` +
+        (p.burial.exact ? `<div class="muted small">${p.burial.lat.toFixed(5)}, ${p.burial.lon.toFixed(5)}</div>` : '<div class="muted small">place only, no coordinates</div>'))
+        .el.addEventListener('click', () => { window.location = `/p/${encodeURIComponent(p.id)}/burial`; });
+      (p.lived || []).filter(l => l.lat != null).forEach(l => add('lived', 'tri', 4.5, 'liv', l, () => head +
+        `<div class="hc-row"><b>Lived</b> ${esc(l.place)}</div>` + (l.dates.length ? `<div class="hc-row small">${l.dates.map(esc).join(' · ')}</div>` : '') + (l.approx ? '<div class="muted small">region only</div>' : ''))
+        .el.addEventListener('click', () => { window.location = '/p/' + encodeURIComponent(p.id); }));
+      // life path: birth, the places lived in date order, death, burial
+      const stops = [p.birth, ...(p.lived || []), p.death, p.burial].filter(s => s && s.lat != null);
+      if (stops.length > 1) {
+        const pl = el('polyline', { points: stops.map(s => `${px(s.lon)},${py(s.lat)}`).join(' '), class: 'life', 'data-tag': tag }, L('lives'));
+        pl.style.setProperty('--c', c);
+      }
     });
-    const shown = line.shared_parent ? line.people.slice(1) : line.people;      // a parent is listed once, under their own line
-    const loc = shown.filter(p => p.lat != null).length;
-    html += `<h3><i style="background:var(--${line.key})"></i>${esc(line.title)} <span class="muted">${loc} of ${shown.length} located</span></h3><ol class="${line.key}">` +
-      shown.map(p => `<li class="${p.lat != null ? 'loc' : ''}" data-g="${p._g ?? ''}"><a href="{{ url_for('network') }}#${encodeURIComponent(p.id)}">${esc(p.name)}</a>
-        <span class="yr">${esc(yr(p))}</span><div class="pl">${p.place ? esc(p.place) + (p.lat == null ? ' <em>(not located)</em>' : p.approx ? ' <em>(region only)</em>' : '') + (p.inferred ? ' <em>(inferred)</em>' : '') : '<em>no birthplace recorded</em>'}</div></li>`).join('') + '</ol>';
   });
-  if (d.missing.length) html += `<h3>Places to add</h3><p class="muted small">Add these to <code>research/places.yaml</code> in the workspace as <code>"place": [lat, lon]</code> to put them on the map.</p><ul class="missing">` +
+
+  // side panel: one block per line, with a switch to hide it
+  const placeLine = (lab, e) => e && (e.place || e.lat != null) ? `<div class="pl"><b>${lab}</b> ${esc(e.date ? yr(e.date) + ' ' : '')}${esc(e.place || '')}${e.lat == null ? ' <em>(not located)</em>' : e.approx ? ' <em>(region only)</em>' : ''}${e.inferred ? ' <em>(inferred)</em>' : ''}</div>` : '';
+  const block = set => {
+    const loc = set.people.filter(p => p.lat != null).length;
+    const name = set.line ? `${esc(set.line.surname || (set.people[0] || {}).name || 'not recorded')} <span class="muted">${esc(set.title.replace(/'s line$/, ''))}</span>` : esc(set.title);
+    return `<h3 class="lt" style="--c:${set.color}"><input type="checkbox" data-hide="${esc(set.key)}" ${hidden.has(set.key) ? '' : 'checked'}><i></i>${name}
+        <span class="muted">${loc}/${set.people.length}</span></h3>
+      <ol data-set="${esc(set.key)}" class="${hidden.has(set.key) ? 'off' : ''}" style="--c:${set.color}">` +
+      set.people.map(p => `<li class="${p.lat != null ? 'loc' : ''}" data-g="${p._g ?? ''}"><a href="/p/${encodeURIComponent(p.id)}">${esc(p.name)}</a>
+        <span class="yr">${esc(p.years || '')}</span>${p.birth ? placeLine('b.', p.birth) : '<div class="pl"><em>no birthplace recorded</em></div>'}${placeLine('d.', p.death)}${placeLine('bur.', p.burial)}
+        ${(p.lived || []).length ? `<div class="pl"><b>lived</b> ${p.lived.map(l => esc(l.place.split(',')[0]) + (l.lat == null ? '*' : '')).join(' · ')}</div>` : ''}</li>`).join('') + '</ol>';
+  };
+  let html = `<div class="sidebtns"><button data-all="father">father's side</button><button data-all="mother">mother's side</button><button data-all="all">all</button></div>`;
+  html += block(sets[0]) + sets.slice(1).map(block).join('');
+  if (d.missing.length) html += `<h3>Places to add</h3><p class="muted small">Add these to <code>research/places.yaml</code> in the workspace as <code>"place": [lat, lon]</code> to put them on the map (* in the list above).</p><ul class="missing">` +
     d.missing.map(m => `<li>${esc(m)}</li>`).join('') + '</ul>';
   list.innerHTML = html;
   list.querySelectorAll('li[data-g]').forEach(li => {
@@ -156,10 +207,42 @@ Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r
     li.addEventListener('mouseenter', () => gp.el.classList.add('hot'));
     li.addEventListener('mouseleave', () => gp.el.classList.remove('hot'));
   });
-  const sb = document.getElementById('showbur'), bg = document.getElementById('burials');
-  sb.checked = localStorage.getItem('ancsearch.map.burials') === '1'; bg.hidden = !sb.checked;
-  sb.onchange = () => { bg.hidden = !sb.checked; localStorage.setItem('ancsearch.map.burials', sb.checked ? '1' : '0'); };
-  fit();
+  list.addEventListener('change', e => {
+    const k = e.target.dataset.hide; if (k == null) return;
+    if (e.target.checked) hidden.delete(k); else hidden.add(k);
+    showHidden();
+  });
+  list.addEventListener('click', e => {
+    const b = e.target.closest('button[data-all]'); if (!b) return;
+    const side = b.dataset.all;
+    hidden.clear();
+    if (side !== 'all') d.lines.filter(l => l.side !== side).forEach(l => hidden.add(l.suffix));
+    list.querySelectorAll('input[data-hide]').forEach(i => i.checked = !hidden.has(i.dataset.hide));
+    showHidden(); fit();
+  });
+  showHidden();
+}
+function showHidden() {
+  localStorage.setItem(HIDE_KEY, [...hidden].join(','));
+  svg.querySelectorAll('[data-tag]').forEach(e => e.style.display = hidden.has(e.dataset.tag) ? 'none' : '');
+  groups.forEach(g => g.off = hidden.has(g.tag));
+  marks.forEach(m => m.off = hidden.has(m.tag));
+  list.querySelectorAll('ol[data-set]').forEach(o => o.classList.toggle('off', hidden.has(o.dataset.set)));
+  applyView();
+}
+
+// map layers, remembered between visits
+const layers = JSON.parse(localStorage.getItem(LAYER_KEY) || 'null') || { births: true, routes: true, burials: localStorage.getItem('ancsearch.map.burials') === '1' };
+document.querySelectorAll('input[data-layer]').forEach(i => {
+  const k = i.dataset.layer;
+  if (k in layers) i.checked = !!layers[k];
+  L(k).hidden = !i.checked;
+  i.onchange = () => { layers[k] = i.checked; L(k).hidden = !i.checked; localStorage.setItem(LAYER_KEY, JSON.stringify(layers)); };
 });
+
+Promise.all([fetch("{{ url_for('static', filename='world.json') }}").then(r => r.json()),
+             fetch(`{{ url_for('api_map') }}?root=${encodeURIComponent(ROOT)}&gens=4&use=${encodeURIComponent(localStorage.getItem('ancsearch.use.' + ROOT) || '')}`).then(r => r.json())])
+  .then(([world, d]) => { build(world, d); fit(); });
+})();
 </script>
 {% endblock %}

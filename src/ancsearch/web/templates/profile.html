@@ -6,7 +6,8 @@
 {% set v = d.vitals or {} %}
 {% set a = p.address|string %}
 <section class="hero sex-{{ p.sex|lower }}">
-  <div class="av big">{{ initials(p.name) }}</div>
+  {% if img %}<a class="av big pic {{ img.kind }}" href="{{ url_for('media_edit', address=a) }}" title="{% if img.kind == 'arms' %}Coat of arms{% if img.family %} of {{ img.family }}{% endif %}{% if img.from %}, carried down from {{ img.from }}{% endif %}{% else %}Portrait{% endif %}"><img src="{{ url_for('media', name=img.src) }}" alt=""></a>
+  {% else %}<div class="av big">{{ initials(p.name) }}</div>{% endif %}
   <div class="who">
     <h1>{{ p.name }}</h1>
     <div class="lifeline">
@@ -26,6 +27,7 @@
   <div class="heroact">
     <a class="btn primary" href="{{ url_for('pedigree', address=a) }}">Tree</a>
     <a class="btn" href="{{ url_for('edit', address=a) }}">Edit</a>
+    <a class="btn" href="{{ url_for('media_edit', address=a) }}" title="Coat of arms or portrait">Picture</a>
     <details class="menu"><summary class="btn">Add relative ▾</summary>
       <div class="menubox">
       {% for r in ['father','mother','partner','child','sibling'] %}

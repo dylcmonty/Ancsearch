@@ -14,7 +14,7 @@
   <div class="vcard{{ ' gap' if t.gap }}{{ ' root' if depth == 0 }}"{% if t.gap %} title="research gap: {{ t.gap }}"{% endif %}>
     {%- if t.father or t.mother %}<button class="vtoggle" aria-label="Show or hide parents"></button>{% endif %}
     {{ card(nodes, t.a, href=url_for('profile', address=t.a), cls='small' ~ (' focus' if depth == 0 else '')) }}
-    {%- if depth %}<a class="vroot" href="{{ url_for('pedigree', address=t.a) }}" title="Start the tree from this person">&#8962;</a>{% endif %}
+    {%- if depth %}<a class="vroot" href="{{ url_for('pedigree', address=t.a, view='cards') }}" title="Start the tree from this person">&#8962;</a>{% endif %}
   </div>
 </div>
 {%- endmacro %}
@@ -24,7 +24,7 @@
   <div>
     <h1>{{ fp.name }} <small>{{ fp.lifespan() }}</small></h1>
     <div class="crumbs">
-      {% if focus != '0' %}<a href="{{ url_for('pedigree', address='0') }}">&#8962; Home person</a> ·{% endif %}
+      {% if focus != '0' %}<a href="{{ url_for('pedigree', address='0', view='cards') }}">&#8962; Home person</a> ·{% endif %}
       <a href="{{ url_for('profile', address=focus) }}">View profile</a>
     </div>
   </div>

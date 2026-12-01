@@ -355,6 +355,11 @@ def apply_findings(ws: Workspace, path: str | Path, *, dry_run: bool = False) ->
                         r[key].append(v)
             for key in p.get("resolved") or []:          # questions an earlier round asked that are now answered
                 r["questions"] = [q for q in r.get("questions") or [] if q != key]
+            for kind, m in (p.get("media") or {}).items():     # coat of arms / portrait: never replaces one already set
+                if kind in ("arms", "portrait") and isinstance(m, dict) and m.get("file") and not (d.get("media") or {}).get(kind):
+                    d.setdefault("media", {})[kind] = {k: str(v) for k, v in m.items() if v not in (None, "")}
+            if p.get("notable") not in (None, "") and "notable" not in d:
+                d["notable"] = p["notable"]
             bio = str(p.get("biography") or "").strip()
             if bio and bio not in (d.get("biography") or ""):
                 d["biography"] = ((d.get("biography") or "").rstrip() + "\n\n" + bio).strip() + "\n"

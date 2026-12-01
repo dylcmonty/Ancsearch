@@ -30,6 +30,17 @@ events:                     # residence | occupation | education | military | im
     place: Example Township
     value: farmer
     sources: [SRC-000042]
+media:                      # optional pictures, files inside the workspace media/ folder (Picture page or findings)
+  arms:                     # coat of arms / sigil: shown on this person and carried down the father's line on the Tree
+    file: arms/example-of-exampleton.svg
+    family: Example of Exampleton
+    blazon: Azure, three fleurs-de-lis Or
+    source: https://commons.wikimedia.org/wiki/File:…
+    license: CC BY-SA 4.0
+    credit: …
+  portrait: {file: portraits/P-1a2b3c4d-thomas.jpg, source: family photo}   # used only where no arms apply
+notable: "first of the name in Exampleland"   # optional: a reason string, true, {rank: 1-4, reason}, or false to hide;
+                                               #   titles in the name ("… King of …", "… Earl of …") count without it
 genetics:
   samples: [DNA-000001]     # only for people who were tested
   haplogroups:

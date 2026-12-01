@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Picture · {{ p.name }} · Ancsearch{% endblock %}
+{% block body %}
+{% set a = p.address|string %}
+<div class="treebar"><a href="{{ url_for('profile', address=a) }}">← {{ p.name }}</a> <b>Coat of arms or portrait</b></div>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="mediawrap">
+  <div class="panel">
+    <h2>Shown now</h2>
+    {% if img %}
+      <div class="mediaprev {{ img.kind }}"><img src="{{ url_for('media', name=img.src) }}" alt=""></div>
+      <p class="small">{% if img.kind == 'arms' %}Coat of arms{% if img.family %} of {{ img.family }}{% endif %}{% if img.from %}, carried down the father's line from <b>{{ img.from }}</b>{% endif %}{% else %}Portrait{% endif %}.</p>
+      {% if img.blazon %}<p class="small muted"><i>{{ img.blazon }}</i></p>{% endif %}
+    {% else %}<p class="muted small">No picture: the tree shows a man or woman silhouette.</p>{% endif %}
+    <p class="small muted">Arms put on a man are carried down to his sons and daughters on the Tree, so one file on the earliest
+      member of a family shows on the whole paternal line. A portrait is used only where no arms apply.</p>
+  </div>
+  {% for kind, label in [('arms', 'Coat of arms / sigil'), ('portrait', 'Portrait')] %}
+  {% set m = media.get(kind) or {} %}
+  <form method="post" enctype="multipart/form-data" class="panel burialform">
+    <h2>{{ label }}</h2>
+    <input type="hidden" name="kind" value="{{ kind }}">
+    {% if m.file %}<div class="mediaprev small {{ kind }}"><img src="{{ url_for('media', name=m.file) }}" alt=""></div><p class="small muted"><code>{{ m.file }}</code></p>{% endif %}
+    <label>Picture file (png, jpg, gif, webp, svg)<input type="file" name="file" accept=".png,.jpg,.jpeg,.gif,.webp,.svg"></label>
+    {% if kind == 'arms' %}
+    <label>Family / house<input name="family" value="{{ m.family or '' }}" placeholder="Example of Exampleton"></label>
+    <label>Blazon<input name="blazon" value="{{ m.blazon or '' }}" placeholder="Azure, three fleurs-de-lis or"></label>
+    {% endif %}
+    <label>Source (where the picture comes from)<input name="source" value="{{ m.source or '' }}" placeholder="https://commons.wikimedia.org/wiki/File:…"></label>
+    <div class="row2">
+      <label>Licence<input name="license" value="{{ m.license or '' }}" placeholder="public domain / CC BY-SA 4.0"></label>
+      <label>Credit<input name="credit" value="{{ m.credit or '' }}"></label>
+    </div>
+    <button class="btn primary">Save {{ label|lower }}</button>
+    {% if m.file %}<button class="btn" name="remove" value="1">Remove</button>{% endif %}
+  </form>
+  {% endfor %}
+</div>
+{% endblock %}

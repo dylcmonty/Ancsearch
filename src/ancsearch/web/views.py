@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ..profiles import coords_error
 from ..tree import Graph
 
 MONTHS = {m: i for i, m in enumerate(
@@ -322,13 +323,34 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bo
             "rows": {"father": len(top), "mother": len(bottom)}}
 
 
-# ------------------------------------------------------------------ lineage: four stacks
-LINEAGE = (  # key, title, which parent, which grandparent, step followed after that, haplogroup carried
-    ("ff", "Father's father's line", 0, 0, 0, "y"),
-    ("fm", "Father's mother's line", 0, 1, 1, "mt"),
-    ("mf", "Mother's father's line", 1, 0, 0, "y"),
-    ("mm", "Mother's mother's line", 1, 1, 1, "mt"),
-)
+# ------------------------------------------------------------------ lineage: 2**gens stacks
+# One colour per ancestor line, keyed by the path from the root to the line's head (M = father, F = mother).
+# The father's side is drawn in cool colours and the mother's side in warm ones; the four corner lines keep the
+# colours the four-stack view used (sea foam, cerulean, pastel yellow, salmon).
+LINE_COLORS = {
+    "MMMM": "#a9c9a9", "MMMF": "#b8a9e3", "MMFM": "#3fb3a3", "MMFF": "#a4d3f0",   # sea foam, lavender, teal, baby blue
+    "MFMM": "#a6cf5b", "MFMF": "#7d7fe6", "MFFM": "#b77fd6", "MFFF": "#6f9fd8",   # lime, indigo, violet, cerulean
+    "FMMM": "#e2cd82", "FMMF": "#f0a0bf", "FMFM": "#c7714f", "FMFF": "#c9a23a",   # pastel yellow, pink, terracotta, earth yellow
+    "FFMM": "#d652a3", "FFMF": "#f08a3c", "FFFM": "#b0405f", "FFFF": "#d9603f",   # magenta, sunset orange, burgundy, salmon
+}
+LEGACY_KEYS = {"MM": "ff", "MF": "fm", "FM": "mf", "FF": "mm"}     # the four-stack keys (gens=2)
+COLOR_NAMES = dict(zip(LINE_COLORS, ("sea foam", "lavender", "teal", "baby blue", "lime", "indigo", "violet", "cerulean",
+                                     "pastel yellow", "pink", "terracotta", "earth yellow", "magenta", "sunset orange",
+                                     "burgundy", "salmon")))
+
+
+def line_color(suffix: str) -> str:
+    """Colour of the line whose head is reached from the root by ``suffix``; shorter or longer paths reuse the
+    colour of the first four steps (padded with the line's own step), so every depth gets a stable colour."""
+    s = (suffix + suffix[-1] * 4)[:4] if suffix else "MMMM"
+    return LINE_COLORS.get(s, "#9b9b97")
+
+
+def line_title(suffix: str) -> str:
+    """``MF`` -> "Father's mother's line"."""
+    words = ["father" if c == "M" else "mother" for c in suffix]
+    t = "'s ".join(words) + "'s line"
+    return t[:1].upper() + t[1:]
 
 
 def alternate_parents(g: Graph, a: str) -> list[dict]:
@@ -388,20 +410,21 @@ def _haplo(g: Graph, key: str, carriers: list[str | None], root: str) -> dict | 
             "detail": "; ".join(sub), "path": ref.get("candidate_path") or ""}
 
 
-def lineage(g: Graph, root: str = "0", use: dict[str, str] | None = None) -> dict:
-    """Four stacks for the Lineage view: through each parent, the father's-father and the
-    mother's-mother style lines of both grandparents.
+def lineage(g: Graph, root: str = "0", use: dict[str, str] | None = None, gens: int = 4) -> dict:
+    """``2**gens`` stacks for the Lineage view, one per ancestor ``gens`` generations up.
 
-    Each line has the parent, the grandparent that heads it (``chain[0]``) and then every earlier
-    father (Y lines) or mother (mt lines).  ``terminal`` is the haplogroup that line carries when a
-    profile on it records one: the father's Y, the father's mt, the mother's father's Y, the
-    mother's mt.  A woman carries no Y, so the mother's father's line has a terminal only if that
-    grandfather (or someone above him) has a recorded Y haplogroup.
+    Each line is headed by that ancestor (``chain[0]``) and continues through every earlier father (when the head
+    is a man) or mother (when she is a woman), crossing ``descends_from`` gaps.  ``suffix`` is the path from the
+    root to the head (``MFFM`` = father's mother's mother's father); ``key`` is the suffix, or the old four-stack
+    key (ff, fm, mf, mm) when ``gens`` is 2.  ``ancestors`` holds the people between the root and the heads, keyed
+    by their suffix, so a page can draw the fork.  ``terminal`` is the haplogroup the line carries when a profile on
+    it (or below it, on the same uninterrupted father or mother line) records one; a woman carries no Y.
 
-    ``use`` (``{child: parent}``) follows an alternate parent where one is recorded; ``choices``
-    lists every such fork on the four lines so the page can offer the switch.
+    ``use`` (``{child: parent}``) follows an alternate parent where one is recorded; ``choices`` lists every
+    such fork so the page can offer the switch.
     """
-    parents = parents_using(g, root, use)
+    from itertools import product
+    gens = max(1, min(6, int(gens)))
     lines, choices = [], []
 
     def fork(a: str | None, roles: tuple[str, ...]) -> None:
@@ -412,21 +435,45 @@ def lineage(g: Graph, root: str = "0", use: dict[str, str] | None = None) -> dic
                                 "alternate": node_info(g, alt["address"]), "status": alt["status"], "basis": alt["basis"],
                                 "active": (use or {}).get(a) == alt["address"]})
 
+    at: dict[str, str | None] = {"": root}
+
+    def node_at(s: str) -> str | None:
+        if s not in at:
+            child = node_at(s[:-1])
+            at[s] = parents_using(g, child, use)[0 if s[-1] == "M" else 1] if child else None
+        return at[s]
+
     fork(root, ("father", "mother"))
-    for key, title, pi, gi, step, hap in LINEAGE:
-        parent = parents[pi]
-        fork(parent, ("father", "mother"))
-        head = parents_using(g, parent, use)[gi] if parent else None
+    ancestors = {}
+    for k in range(1, gens):
+        for t in product("MF", repeat=k):
+            s = "".join(t)
+            a = node_at(s)
+            if a:
+                fork(a, ("father", "mother"))
+                ancestors[s] = node_info(g, a)
+    for t in product("MF", repeat=gens):
+        s = "".join(t)
+        step = 0 if s[-1] == "M" else 1
+        head = node_at(s)
         chain = _chain(g, head, step, use)
         for c in chain:
             fork(c["id"], ("father",) if step == 0 else ("mother",))
-        # who shares this haplogroup besides the line itself (a woman carries no Y)
-        extra = {"ff": [root if g.nodes[root].sex != "F" else None, parent], "fm": [parent],
-                 "mf": [], "mm": [root, parent]}[key]
-        carriers = extra + [c["id"] for c in chain]
-        lines.append({"key": key, "title": title, "parent": node_info(g, parent) if parent else None,
-                      "chain": chain, "terminal": _haplo(g, hap, carriers, root) if chain or parent else None})
-    return {"root": node_info(g, root), "lines": lines, "choices": choices}
+        # people below the head who carry the same haplogroup: the same uninterrupted father (Y) or mother (mt) line
+        carriers = []
+        for i in range(gens):
+            n = node_at(s[:i])
+            if n and all(c == s[-1] for c in s[i:]) and (step == 1 or g.nodes[n].sex != "F"):
+                carriers.append(n)
+        carriers += [c["id"] for c in chain]
+        parent = node_at(s[:1])
+        hp = g.nodes[head].data.get("identity", {}).get("name", {}) if head else {}
+        lines.append({"key": LEGACY_KEYS.get(s, s) if gens == 2 else s, "suffix": s, "title": line_title(s),
+                      "side": "father" if s[0] == "M" else "mother", "follows": "father" if step == 0 else "mother",
+                      "color": line_color(s), "surname": str((hp or {}).get("surname") or ""),
+                      "parent": node_info(g, parent) if parent else None, "chain": chain,
+                      "terminal": _haplo(g, "y" if step == 0 else "mt", carriers, root) if chain or parent else None})
+    return {"root": node_info(g, root), "gens": gens, "ancestors": ancestors, "lines": lines, "choices": choices}
 
 
 # ------------------------------------------------------------------ vertical pedigree
@@ -556,34 +603,71 @@ def _matched_name(place: str, exact: bool, gaz: dict) -> str:
     return parts[0].title()
 
 
-def line_places(g: Graph, gaz: dict, root: str = "0", use: dict[str, str] | None = None) -> dict:
-    """Birthplaces along the four lineage stacks, in generation order, with coordinates where known.
-    Each row also carries ``burial`` ({lat, lon, place, exact}) when the burial is placed: exact = coordinates on the
-    profile, otherwise the gazetteer position of the burial place."""
-    lines, missing = [], []
-    data = lineage(g, root, use)
-    for line in data["lines"]:
-        people = []
-        for n in ([line["parent"]] if line["parent"] else []) + line["chain"]:
-            b = ((g.nodes[n["id"]].data.get("vitals") or {}).get("birth") or {})
-            place = str(b.get("place") or "")
-            row = {**n, "place": place, "date": str(b.get("date") or ""), "inferred": bool(b.get("inferred"))}
-            hit = locate_place(gaz, place) if place else None
-            if hit:
-                row.update(lat=hit[0], lon=hit[1], approx=not hit[2], label=_matched_name(place, hit[2], gaz))
-            elif place and place not in missing:
-                missing.append(place)
-            bu = ((g.nodes[n["id"]].data.get("vitals") or {}).get("burial") or {})
-            bc, bplace = bu.get("coords"), str(bu.get("place") or "")
-            if isinstance(bc, (list, tuple)) and len(bc) == 2:
-                try:
-                    row["burial"] = {"lat": float(bc[0]), "lon": float(bc[1]), "place": bplace, "exact": True}
-                except (TypeError, ValueError):
-                    pass
-            elif bplace:
-                bh = locate_place(gaz, bplace)
-                if bh:
-                    row["burial"] = {"lat": bh[0], "lon": bh[1], "place": bplace, "exact": False}
-            people.append(row)
-        lines.append({"key": line["key"], "title": line["title"], "shared_parent": line["key"] in ("fm", "mf"), "people": people})
-    return {"root": root, "lines": lines, "missing": missing, "choices": data["choices"]}
+def _located(gaz: dict, place: str, missing: list[str]) -> dict:
+    """{place, lat, lon, approx, label} for a place string, or just {place} when the gazetteer cannot place it."""
+    place = str(place or "")
+    row: dict = {"place": place}
+    hit = locate_place(gaz, place) if place else None
+    if hit:
+        row.update(lat=hit[0], lon=hit[1], approx=not hit[2], label=_matched_name(place, hit[2], gaz))
+    elif place and place not in missing:
+        missing.append(place)
+    return row
+
+
+def life_places(g: Graph, gaz: dict, a: str, missing: list[str]) -> dict:
+    """Where one person was born, died and was buried, and where they lived (residence and census events), each
+    located through the gazetteer; coordinates recorded on a vital (``coords``) win and are ``exact``."""
+    d = g.nodes[a].data
+    v = d.get("vitals") or {}
+    out: dict = {}
+    for kind in ("birth", "death", "burial"):
+        e = v.get(kind) or {}
+        place, coords = str(e.get("place") or ""), e.get("coords")
+        if not place and not coords:
+            continue
+        row = {"date": str(e.get("date") or ""), "inferred": bool(e.get("inferred"))}
+        if isinstance(coords, (list, tuple)) and len(coords) == 2 and not coords_error(coords):
+            row.update(place=place, lat=float(coords[0]), lon=float(coords[1]), approx=False, exact=True,
+                       label=place.split(",")[0])
+        else:
+            row.update(_located(gaz, place, missing))
+        out[kind] = row
+    lived: dict[str, dict] = {}
+    for ev in d.get("events") or []:
+        if not isinstance(ev, dict) or ev.get("type") not in ("residence", "census") or not ev.get("place"):
+            continue
+        place = str(ev["place"])
+        row = lived.get(place) or lived.setdefault(place, {**_located(gaz, place, missing), "dates": []})
+        if ev.get("date") and str(ev["date"]) not in row["dates"]:
+            row["dates"].append(str(ev["date"]))
+    out["lived"] = sorted(lived.values(), key=lambda r: parse_date(r["dates"][0]) if r["dates"] else (9999, 0, 0))
+    return out
+
+
+def line_places(g: Graph, gaz: dict, root: str = "0", use: dict[str, str] | None = None, gens: int = 4) -> dict:
+    """Everything the Map view draws for the ``2**gens`` lineage lines.
+
+    ``core`` is the root and the ancestors between the root and the line heads (``suffix`` says where each sits);
+    each line's ``people`` run from its head upward.  Every person row carries ``birth``, ``death`` and ``burial``
+    ({place, date, lat, lon, approx, exact, label} where located) and ``lived`` (residence and census places,
+    with their ``dates``).  For a quick birthplace route the birth fields are also copied onto the row itself
+    (``place``, ``date``, ``lat``, ``lon``, ``approx``, ``label``, ``inferred``).  ``missing`` lists place strings
+    the gazetteer could not place, for ``research/places.yaml``.
+    """
+    missing: list[str] = []
+    data = lineage(g, root, use, gens)
+
+    def row(n: dict, **extra) -> dict:
+        lp = life_places(g, gaz, n["id"], missing)
+        b = lp.get("birth") or {}
+        flat = {k: b[k] for k in ("lat", "lon", "approx", "label") if k in b}
+        places = {k: lp.get(k) for k in ("birth", "death", "burial")} | {"lived": lp["lived"]}
+        return {**n, **extra, **places, "place": b.get("place", ""), "date": b.get("date", ""),
+                "inferred": bool(b.get("inferred")), **flat}
+
+    core = [row(data["root"], suffix="")]
+    core += [row(n, suffix=s) for s, n in sorted(data["ancestors"].items(), key=lambda t: (len(t[0]), t[0].replace("M", "0")))]
+    lines = [{k: line[k] for k in ("key", "suffix", "title", "side", "follows", "color", "surname")} |
+             {"child": line["suffix"][:-1], "people": [row(n) for n in line["chain"]]} for line in data["lines"]]
+    return {"root": root, "gens": data["gens"], "core": core, "lines": lines, "missing": missing, "choices": data["choices"]}

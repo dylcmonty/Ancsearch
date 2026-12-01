@@ -19,13 +19,17 @@ people:
     given: Amos
     surname: Example
     sex: M
-    birth: {date: abt 1810, place: "Old Town, Example County, Exampleland"}
+    birth: {date: abt 1810, place: "Old Town, Example County, Exampleland"}   # add inferred: true + note: "why" when reasoned
     death: {date: 12 Mar 1870, place: "Springfield, Example County, Exampleland"}
     burial: {place: "Springfield Cemetery", coords: [39.78, -89.65]}   # coords [lat, lon] only when a source states them
     alt_names: [{given: A., surname: Exampel}]
     events:
       - {type: marriage, date: 3 May 1838, place: "Example County", value: "with Ruth Sample"}
       - {type: census, date: 1850, place: "Springfield", value: "farmer, age 40"}
+    media:                       # optional coat of arms / portrait (file copied into the workspace media/ folder);
+      arms: {file: arms/example.svg, family: "Example of Old Town", blazon: "Azure, three fleurs-de-lis Or",
+             source: "https://commons.wikimedia.org/wiki/File:…", license: "CC BY-SA 4.0"}   # never replaces one already set
+    notable: "first of the name in Example County"   # optional: puts the person on the Tree's notable branches
     status: provisional          # hypothesis | provisional | documented | proven | disputed
     cites:
       - {source: death-register-1894, page: "p. 12, line 4", quote: "Ruth Example, dau. of Amos & Ruth",

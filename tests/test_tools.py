@@ -62,8 +62,10 @@ def test_web_smoke(imported):
     assert r.status_code == 302 and store.exists("0-MMM")
     assert c.get("/search?q=Ruth").status_code == 200
     home = c.get("/").get_data(as_text=True)
-    assert 'class="pedigree vertical"' in home and "/tree/0-M" in home      # pedigree is the home page
-    ped = c.get("/tree/0-M?gens=5").get_data(as_text=True)
+    assert 'id="tree"' in home and ">Tree</a>" in home and "Pedigree" not in home   # the Tree view is the home page
+    t = c.get("/api/tree").get_json()
+    assert t["nodes"][0]["id"] == "0" and {n["id"] for n in t["nodes"]} >= {"0-M", "0-F", "0-MM", "0-MF"}
+    ped = c.get("/tree/0-M?view=cards&gens=5").get_data(as_text=True)
     assert "/tree/0-MM" in ped and "vtoggle" in ped              # vertical tree, ancestors fold per person
     assert c.get("/family/0-M").status_code == 302               # family view retired: goes to the person page
     assert c.get("/network").status_code == 200
@@ -221,9 +223,11 @@ def test_map_view(imported):
     (store.ws.research / "places.yaml").write_text('"Example County, USA": [40.0, -90.0]\n')
     c = create_app(store).test_client()
     assert c.get("/map").status_code == 200
-    d = c.get("/api/map").get_json()
-    father = next(l for l in d["lines"] if l["key"] == "ff")["people"][0]
+    d = c.get("/api/map?gens=2").get_json()
+    assert [l["key"] for l in d["lines"]] == ["ff", "fm", "mf", "mm"] and d["lines"][0]["people"][0]["id"] == "0-MM"
+    father = next(p for p in d["core"] if p["suffix"] == "M")
     assert (father["id"], father["lat"], father["lon"], father["approx"]) == ("0-M", 40.0, -90.0, True)
+    assert father["birth"]["approx"] is True and father["birth"]["inferred"] is True
     assert father["inferred"] is True and b"inferred" in c.get("/p/0-M").data
     assert c.get("/static/world.json").get_json()["land"]
 
@@ -238,7 +242,7 @@ def test_lineage_stacks(imported):
         store.save(a, p.data)
     c = create_app(store).test_client()
     assert c.get("/lineage").status_code == 200 and c.get("/network").status_code == 200
-    d = c.get("/api/lineage").get_json()
+    d = c.get("/api/lineage?gens=2").get_json()
     lines = {l["key"]: l for l in d["lines"]}
     assert list(lines) == ["ff", "fm", "mf", "mm"] and d["root"]["id"] == "0"
     assert lines["ff"]["parent"]["id"] == "0-M" and lines["ff"]["chain"][0]["id"] == "0-MM"
@@ -309,16 +313,16 @@ def test_alternate_parent_lines(imported):
         {"role": "father", "address": "1", "status": "hypothesis", "basis": "second father in an import"}]
     store.save("0-M", p.data)
     g = tree.build(store)
-    d = views.lineage(g, "0")
+    d = views.lineage(g, "0", gens=2)
     assert d["lines"][0]["chain"][0]["id"] == "0-MM" and d["choices"][0]["active"] is False
     assert d["choices"][0]["alternate"]["id"] == "1" and d["choices"][0]["recorded"]["id"] == "0-MM"
-    alt = views.lineage(g, "0", {"0-M": "1"})
+    alt = views.lineage(g, "0", {"0-M": "1"}, gens=2)
     assert alt["lines"][0]["chain"][0]["id"] == "1" and alt["choices"][0]["active"] is True
     assert alt["lines"][1]["chain"][0]["id"] == "0-MF"                 # the mother's side is unchanged
     row = next(r for r in frontier(g, "0") if r["address"] == "1")
     assert row["via"] == "alternate father of 0-M"
     c = create_app(store).test_client()
-    assert c.get("/api/lineage?use=0-M:1").get_json()["lines"][0]["chain"][0]["id"] == "1"
+    assert c.get("/api/lineage?gens=2&use=0-M:1").get_json()["lines"][0]["chain"][0]["id"] == "1"
     assert c.get("/api/map?use=0-M:1").get_json()["choices"][0]["active"] is True
     assert "also recorded as father" in c.get("/p/0-M").get_data(as_text=True)
 
@@ -362,9 +366,10 @@ def test_burial_location_editor(imported):
     assert b"39.78171" in c.get("/p/0-MM").data
     from ancsearch.export.gedcom import export
     assert "4 LATI N39.781712" in export(store) and "4 LONG W89.650000" in export(store)
-    d = c.get("/api/map").get_json()
+    d = c.get("/api/map?gens=2").get_json()
     row = next(p for l in d["lines"] for p in l["people"] if p["id"] == "0-MM")
-    assert row["burial"] == {"lat": 39.781712, "lon": -89.65, "place": "Example Cemetery, Springfield", "exact": True}
+    assert {k: row["burial"][k] for k in ("lat", "lon", "place", "exact")} == \
+        {"lat": 39.781712, "lon": -89.65, "place": "Example Cemetery, Springfield", "exact": True}
     c.post("/p/0-MM/burial", data={"clear": "1", "lat": "", "lon": ""})
     assert "coords" not in store.load("0-MM").data["vitals"]["burial"]
     assert validate_data({"identity": {}, "vitals": {"burial": {"coords": [91, 0]}}})
@@ -387,3 +392,122 @@ def test_findings_burial_coords(imported, tmp_path):
     apply_findings(store.ws, f)                                          # a differing position is kept as an alternative
     b = store.load("0-MM").data["vitals"]["burial"]
     assert b["coords"] == [39.5, -89.25] and b["alternatives"][0]["coords"] == [40.5, -89.25]
+
+
+def test_sixteen_lines_and_map_layers(imported):
+    """Four generations up gives 16 coloured lines (cool on the father's side, warm on the mother's); the map rows
+    carry birth, death, burial and lived places."""
+    from ancsearch.web import views
+    from ancsearch.web.app import create_app
+    store, _ = imported
+    for a, given, sex in (("0-MMM", "Amos", "M"), ("0-MMMM", "Eli", "M"), ("0-MMMMM", "Old", "M")):
+        p = store.load(a) if store.exists(a) else None
+        data = p.data if p else {"identity": {"name": {"given": given, "surname": "Example"}, "sex": sex}}
+        store.save(a, data)
+    p = store.load("0-MMMM")
+    p.data["vitals"] = {"death": {"date": "1900", "place": "Springfield, Example County, USA"},
+                        "burial": {"place": "Example Cemetery", "coords": [40.1, -90.1]}}
+    p.data["events"] = [{"type": "residence", "date": "1880", "place": "Example County, USA"},
+                        {"type": "census", "date": "1870", "place": "Example County, USA"},
+                        {"type": "residence", "place": "Nowhere Land"}]
+    p.data.setdefault("genetics", {})["haplogroups"] = {"y": {"value": "R-M269", "status": "observed"}}
+    store.save("0-MMMM", p.data)
+    (store.ws.research / "places.yaml").write_text('"Example County, USA": [40.0, -90.0]\n')
+    c = create_app(store).test_client()
+    d = c.get("/api/lineage").get_json()
+    assert d["gens"] == 4 and len(d["lines"]) == 16 and d["lines"][0]["suffix"] == "MMMM"
+    assert set(d["ancestors"]) >= {"M", "F", "MM", "MF", "MMM"}
+    first = d["lines"][0]
+    assert first["chain"][0]["id"] == "0-MMMM" and first["chain"][1]["id"] == "0-MMMMM" and first["surname"] == "Example"
+    assert first["terminal"]["value"] == "R-M269" and first["color"] == views.LINE_COLORS["MMMM"]
+    assert all(l["side"] == ("father" if l["suffix"][0] == "M" else "mother") for l in d["lines"])
+    assert len({l["color"] for l in d["lines"]}) == 16
+    assert views.line_color("MM") == views.LINE_COLORS["MMMM"] and views.line_title("MF") == "Father's mother's line"
+    m = c.get("/api/map").get_json()
+    row = m["lines"][0]["people"][0]
+    assert row["death"]["lat"] == 40.0 and row["death"]["approx"] is True
+    assert row["burial"] == {"date": "", "inferred": False, "place": "Example Cemetery", "lat": 40.1, "lon": -90.1,
+                             "approx": False, "exact": True, "label": "Example Cemetery"}
+    lived = {l["place"]: l for l in row["lived"]}
+    assert lived["Example County, USA"]["dates"] == ["1880", "1870"] and "lat" not in lived["Nowhere Land"]
+    assert "Nowhere Land" in m["missing"] and m["lines"][0]["child"] == "MMM"
+    assert "lived" in c.get("/map").get_data(as_text=True)
+
+
+def test_family_tree_view(imported, tmp_path):
+    """The Tree: coloured lines, white branches to titled ancestors, side paternal lines, arms carried down."""
+    from ancsearch import tree
+    from ancsearch.web import familytree as ft
+    from ancsearch.web.app import create_app
+    store, _ = imported
+    mk = lambda a, given, sex, **kw: store.save(a, {"identity": {"name": {"given": given, "surname": kw.pop("surname", "Example")},
+                                                                  "sex": sex}, **kw})
+    mk("0-MMM", "Amos", "M")
+    mk("0-MMMM", "Eli", "M", media={"arms": {"file": "arms/example.svg", "family": "Example"}})
+    mk("0-MMMMM", "Old", "M")
+    mk("0-MMMMF", "Ann", "F", surname="Royal")
+    mk("0-MMMMFM", "Edmund", "M", surname="Royal")
+    mk("0-MMMMFF", "Matilda", "F", surname="Royal")
+    mk("0-MMMMFFM", "Robert I King of Exampleland", "M", surname="")
+    mk("0-MMMMFMM", "Hugh", "M", surname="Royal")
+    mk("0-MMMMFMMM", "Osbert", "M", surname="Royal")
+    mk("0-MMMMFMMMM", "Earl Smith", "M", surname="")
+    g = tree.build(store)
+    assert ft.notability(g.nodes["0-MMMMFFM"]) == (1, "King of Exampleland")
+    assert ft.notability(g.nodes["0-MMMMFMMMM"]) == (0, "")              # a given name, not a title
+    d = ft.family_tree(g, "0", rank=2)
+    by = {n["id"]: n for n in d["nodes"]}
+    assert by["0"]["kind"] == "root" and by["0-MMMM"]["kind"] == "head" and by["0-MMMMM"]["kind"] == "end"
+    assert by["0-MMMMM"]["line"] == "MMMM" and by["0-MMMMF"]["kind"] == "side"
+    assert by["0-MMMMFFM"]["kind"] == "notable" and by["0-MMMMFF"]["kind"] == "branch"
+    assert by["0-MMMMFM"]["kind"] == "side" and by["0-MMMMFMMMM"]["kind"] == "side-end"     # 4 men: a tributary
+    assert by["0-MMMM"]["image"]["kind"] == "arms" and by["0-MMMM"]["image"]["own"] is True
+    assert by["0-MMM"]["image"]["from"] == "Eli Example" and by["0-MMMMF"]["image"] is None  # down the father's line only
+    assert by["0-MMMM"]["y"] > by["0-MMM"]["y"] > by["0"]["y"] == 0
+    levels = {}
+    for n in d["nodes"]:
+        levels.setdefault(n["level"], []).append(n["x"])
+    assert all(len(set(xs)) == len(xs) for xs in levels.values())         # no two dots on one spot
+    assert not any(n["kind"] in ("branch", "notable") for n in ft.family_tree(g, "0", rank=0)["nodes"])
+    c = create_app(store).test_client()
+    assert c.get("/api/tree?rank=1").get_json()["rank"] == 1
+    # pictures: upload, serve with a script-blocking policy, remove
+    import io
+    r = c.post("/p/0-MM/media", data={"kind": "arms", "family": "Example", "file": (io.BytesIO(b"<svg xmlns='http://www.w3.org/2000/svg'/>"), "a b.svg")},
+               content_type="multipart/form-data")
+    assert r.status_code == 302
+    m = store.load("0-MM").data["media"]["arms"]
+    assert m["family"] == "Example" and m["file"].startswith("arms/") and m["file"].endswith("-a-b.svg")
+    got = c.get("/media/" + m["file"])
+    assert got.status_code == 200 and "default-src 'none'" in got.headers["Content-Security-Policy"]
+    assert c.get("/media/../profiles/0.yaml").status_code == 404
+    assert c.post("/p/0-MM/media", data={"kind": "arms", "file": (io.BytesIO(b"x"), "x.exe")},
+                  content_type="multipart/form-data").status_code == 200
+    assert "Coat of arms" in c.get("/p/0-MM").get_data(as_text=True)
+    assert c.post("/p/0-MM/media", data={"kind": "arms", "remove": "1"}).status_code == 302
+    assert "media" not in store.load("0-MM").data
+
+
+def test_findings_media_and_notable(imported, tmp_path):
+    """Findings can attach a coat of arms and a notable reason; neither replaces a value already set."""
+    from ancsearch.profiles import validate_data
+    from ancsearch.research import apply_findings
+    store, _ = imported
+    f = tmp_path / "R1-arms.yaml"
+    f.write_text("""
+meta: {tag: R1-arms, date: 2026-01-02}
+people:
+  - address: 0-MM
+    media: {arms: {file: arms/example.svg, family: Example, blazon: "Azure, three fleurs-de-lis Or"}, crest: {file: x.svg}}
+    notable: first of the name in Exampleland
+    birth: {place: "Old Town, Exampleland", inferred: true, note: "son born there"}
+""")
+    assert not apply_findings(store.ws, f)["errors"]
+    d = store.load("0-MM").data
+    assert d["media"] == {"arms": {"file": "arms/example.svg", "family": "Example", "blazon": "Azure, three fleurs-de-lis Or"}}
+    assert d["notable"] == "first of the name in Exampleland" and d["vitals"]["birth"]["inferred"] is True
+    f.write_text(f.read_text().replace("arms/example.svg", "arms/other.svg").replace("first of", "last of"))
+    apply_findings(store.ws, f)
+    d = store.load("0-MM").data
+    assert d["media"]["arms"]["file"] == "arms/example.svg" and d["notable"].startswith("first")
+    assert validate_data({"identity": {}, "media": {"arms": {"file": "../x.svg"}}})

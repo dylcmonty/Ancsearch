@@ -12,7 +12,7 @@ from ..profiles import ProfileError, Store, blank, coords_error, dump
 from ..sources import Catalog
 from ..research import Ledger
 from ..tree import build, generation_layout
-from . import views
+from . import familytree, views
 
 
 # Satellite imagery for the burial editor.  Tiles are fetched by the browser only after the user opts in on that page;
@@ -49,12 +49,91 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
 
     @app.route("/tree/<address>")
     def pedigree(address):
+        """The Tree tab: ancestor lines drawn as a tree rooted at ``address``.  ``?view=cards`` gives the older
+        card pedigree (one card per ancestor, folding)."""
         g = graph()
         if address == "0" and "0" not in g.nodes:
             return render_template("empty.html")
         a = _focus(address, g)
-        return render_template("pedigree.html", focus=a, tree=views.ancestor_tree(g, a), nodes=g.nodes, view="pedigree",
-                               open=max(1, min(8, request.args.get("gens", 3, type=int))))
+        if request.args.get("view") == "cards":
+            return render_template("pedigree.html", focus=a, tree=views.ancestor_tree(g, a), nodes=g.nodes, view="tree",
+                                   open=max(1, min(8, request.args.get("gens", 3, type=int))))
+        return render_template("tree.html", focus=a, root=a, view="tree", ranks=familytree.RANK_LABEL)
+
+    @app.route("/api/tree")
+    def api_tree():
+        g = graph()
+        root = store.resolve(request.args.get("root", "0"))
+        if root not in g.nodes:
+            abort(404)
+        return jsonify(familytree.family_tree(g, root, _use(), gens=max(1, min(5, request.args.get("gens", 4, type=int))),
+                                              rank=max(0, min(4, request.args.get("rank", 2, type=int)))))
+
+    MEDIA_TYPES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+
+    @app.route("/media/<path:name>")
+    def media(name):
+        """Pictures (coats of arms, portraits) stored in the workspace's ``media/`` folder.  Served with a policy
+        that stops an SVG from running scripts if it is opened on its own."""
+        base = (store.ws.root / "media").resolve()
+        path = (base / name).resolve()
+        if base not in path.parents or path.suffix.lower() not in MEDIA_TYPES or not path.is_file():
+            abort(404)
+        resp = send_file(path)
+        resp.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        return resp
+
+    @app.route("/p/<address>/media", methods=["GET", "POST"])
+    def media_edit(address):
+        """Attach a coat of arms or portrait to a profile: the file goes to ``media/<kind>/`` and the profile gets
+        ``media.<kind>: {file, family, blazon, source, license, credit}``."""
+        try:
+            p = store.load(address)
+        except ProfileError:
+            abort(404)
+        error = None
+        if request.method == "POST":
+            kind = request.form.get("kind", "arms")
+            if kind not in ("arms", "portrait"):
+                abort(400)
+            m = dict((p.data.get("media") or {}).get(kind) or {})
+            if request.form.get("remove"):
+                p.data.setdefault("media", {}).pop(kind, None)
+                if not p.data["media"]:
+                    p.data.pop("media")
+                store.save(address, p.data)
+                return redirect(url_for("profile", address=address))
+            up = request.files.get("file")
+            if up and up.filename:
+                import pathlib
+                import re as _re
+                ext = pathlib.Path(up.filename).suffix.lower()
+                if ext not in MEDIA_TYPES:
+                    error = f"use one of {', '.join(sorted(MEDIA_TYPES))}"
+                else:
+                    stem = _re.sub(r"[^A-Za-z0-9_.-]+", "-", pathlib.Path(up.filename).stem).strip("-.")[:60] or kind
+                    rel = f"{kind}/{p.data.get('uid') or address}-{stem}{ext}"
+                    dest = store.ws.root / "media" / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    up.save(dest)
+                    m["file"] = rel
+            if not error and not m.get("file"):
+                error = "choose a picture file"
+            if not error:
+                for k in ("family", "blazon", "source", "license", "credit"):
+                    val = request.form.get(k, "").strip()
+                    if val:
+                        m[k] = val
+                    else:
+                        m.pop(k, None)
+                p.data.setdefault("media", {})[kind] = m
+                store.save(address, p.data)
+                store.ws.log("web.media", address=address, kind=kind)
+                return redirect(url_for("profile", address=address))
+        g = graph()
+        return render_template("media.html", p=p, error=error, img=familytree.Images(g).image(store.resolve(address)),
+                               media=p.data.get("media") or {})
 
     @app.route("/family/<address>")
     def family(address):                       # the family view was retired; a person's relatives are on their page
@@ -87,7 +166,7 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
         if root not in g.nodes:
             abort(404)
         gaz = views.load_gazetteer(store.ws.research / "places.yaml")
-        return jsonify(views.line_places(g, gaz, root, _use()))
+        return jsonify(views.line_places(g, gaz, root, _use(), gens=max(1, min(5, request.args.get("gens", 4, type=int)))))
 
     @app.route("/api/lineage")
     def api_lineage():
@@ -95,7 +174,7 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
         root = store.resolve(request.args.get("root", "0"))
         if root not in g.nodes:
             abort(404)
-        return jsonify(views.lineage(g, root, _use()))
+        return jsonify(views.lineage(g, root, _use(), gens=max(1, min(5, request.args.get("gens", 4, type=int)))))
 
     @app.route("/network/all")
     def network_all():
@@ -190,6 +269,7 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
                                father=f, mother=m, unions=views.unions(g, address),
                                sibs=views.siblings(g, address), facts=views.timeline(g, address),
                                describe=p.address.describe(), yaml_text=dump(p.data),
+                               img=familytree.Images(g).image(store.resolve(address)),
                                tab=request.args.get("tab", "facts"))
 
     @app.route("/p/<address>/edit", methods=["GET", "POST"])

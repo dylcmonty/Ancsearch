@@ -19,8 +19,8 @@
     <label>Generations up <select id="up"><option>2</option><option selected>3</option><option>4</option></select></label>
     <a id="openprofile" class="btn primary" href="#">Open profile</a>
   </span>
-  <span class="legend"><i class="sw bar ff"></i>father's father <i class="sw bar fm"></i>father's mother <i class="sw bar mf"></i>mother's father
-    <i class="sw bar mm"></i>mother's mother <i class="sw bar hy"></i>hypothesis <i class="sw bar ph"></i>placeholder <i class="sw bar di"></i>disputed
+  <span class="legend"><span class="lin-legend" id="coolsw"></span> father's side <span class="lin-legend" id="warmsw"></span> mother's side
+    <i class="sw bar hy"></i>hypothesis <i class="sw bar ph"></i>placeholder <i class="sw bar di"></i>disputed
     <i class="sw gap"></i>research gap <i class="sw hap"></i>haplogroup</span>
 </div>
 <div id="choices" class="choices" hidden></div>
@@ -96,29 +96,36 @@ const pcard = (n, cls) => `<button class="s-card ${cls}" data-id="${esc(n.id)}">
   <span class="txt"><span class="nm">${esc(n.name)}</span><span class="yr">${esc(n.years)}</span></span></button>`;
 function showLines() {
   mode = 'lines'; localFocus = null; linesbar.hidden = false; localbar.hidden = true; cyBox.hidden = true; strip.hidden = false;
-  const d = linesData;
+  const d = linesData, G = d.gens;
+  strip.classList.toggle('many', G > 2);
   byId[d.root.id] = d.root;
+  Object.values(d.ancestors || {}).forEach(n => byId[n.id] = n);
+  document.getElementById('coolsw').innerHTML = d.lines.filter(l => l.side === 'father').map(l => `<i style="background:${l.color}"></i>`).join('');
+  document.getElementById('warmsw').innerHTML = d.lines.filter(l => l.side === 'mother').map(l => `<i style="background:${l.color}"></i>`).join('');
   const row = line => {
     const head = line.chain[0], rest = line.chain.slice(1);
     line.chain.forEach(n => byId[n.id] = n);
     if (line.terminal) haps[line.key] = line.terminal;
-    if (!head) return `<div class="s-row ${line.key} none" data-n="0" data-g="0"><span class="s-card small none">not recorded</span><div class="s-bars"></div></div>`;
+    const st = `style="--c:${line.color}"`;
+    if (!head) return `<div class="s-row none" ${st} data-n="0" data-g="0"><span class="s-card small none">not recorded</span><div class="s-bars"></div></div>`;
     const bars = rest.map(n => (n.gap ? `<i class="s-gap" title="research gap: ${esc(n.gap)}"></i>` : '') +
       `<button class="s-bar ${esc(n.status)}${n.note ? ' placeholder' : ''}${n.dna ? ' dna' : ''}" data-id="${esc(n.id)}" aria-label="${esc(n.name)} ${esc(n.years)}"></button>`).join('');
-    return `<div class="s-row ${line.key}" data-n="${rest.length}" data-g="${rest.filter(n => n.gap).length}">${pcard(head, 'small')}
+    return `<div class="s-row" ${st} data-line="${esc(line.suffix)}" data-n="${rest.length}" data-g="${rest.filter(n => n.gap).length}">${pcard(head, 'small')}
       <div class="s-bars">${bars}${line.terminal ? '<i class="s-dash"></i>' : ''}</div>
       ${line.terminal ? `<button class="s-tag" data-hap="${line.key}">${esc(line.terminal.value)}</button>` : '<span class="s-notag"></span>'}</div>`;
   };
-  const group = keys => {
-    const ls = keys.map(k => d.lines.find(l => l.key === k)), parent = ls[0].parent;
-    if (!parent) return '';
-    byId[parent.id] = parent;
-    return `<div class="s-group">${pcard(parent, 'parent')}<div class="s-fork"></div><div class="s-rows">${ls.map(row).join('')}</div></div>`;
+  // the fork: each ancestor between the root and the line heads is a card with its two parents' groups beside it
+  const nest = s => {
+    if (s.length === G) return row(d.lines.find(l => l.suffix === s));
+    const n = d.ancestors[s], cls = s.length === 1 ? 'parent' : 'mid';
+    const self = n ? pcard(n, cls) : `<span class="s-card ${cls} none">not recorded</span>`;
+    return `<div class="s-group">${self}<div class="s-fork"></div><div class="s-rows">${nest(s + 'M')}${nest(s + 'F')}</div></div>`;
   };
+  const longest = d.lines.filter(l => l.chain.length).sort((a, b) => b.chain.length - a.chain.length).slice(0, 3);
   strip.innerHTML = `<button class="s-root" data-id="${esc(d.root.id)}">${esc(d.root.name)}</button><div class="s-fork"></div>
-    <div class="s-groups">${group(['ff', 'fm'])}${group(['mf', 'mm'])}</div><svg class="s-links"><path id="forkpath"/></svg>
+    <div class="s-groups">${G === 1 ? row(d.lines[0]) + row(d.lines[1]) : nest('M') + nest('F')}</div><svg class="s-links"><path id="forkpath"/></svg>
     <div class="s-cap"><span>each bar is one generation · hover for the person, click to open their local tree</span>
-      <span>${d.lines.filter(l => l.chain.length).map(l => l.title.replace(' line', '') + ' ' + (l.chain.length + 1)).join(' · ')} generations</span></div>`;
+      <span>longest: ${longest.map(l => `${esc(l.surname || l.chain[0].name)} ${l.chain.length + G}`).join(' · ')} generations</span></div>`;
   sizeStrip();
   document.getElementById('people').innerHTML =
     Object.values(byId).map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');
@@ -133,16 +140,17 @@ function sizeStrip() {            // one bar width for all stacks, set by the lo
   bw = Math.max(3, Math.floor(bw * 10) / 10);
   strip.querySelectorAll('.s-bar').forEach(b => b.style.width = bw + 'px');
   rows.forEach(r => { const dash = r.querySelector('.s-dash'); if (dash) dash.style.visibility = dash.clientWidth < 10 ? 'hidden' : 'visible'; });
-  // connectors: root to each parent, each parent to the grandparent cards of its two stacks
+  // connectors: the root to each parent, and every card in the fork to its two parents' cards
   const box = strip.getBoundingClientRect(), svg = strip.querySelector('.s-links');
   const edge = (el, right) => { const r = el.getBoundingClientRect(); return [(right ? r.right : r.left) - box.left, r.top + r.height / 2 - box.top]; };
   const elbow = (from, to) => { const [x0, y0] = edge(from, true), [x1, y1] = edge(to, false), xm = (x0 + x1) / 2; return `M${x0} ${y0}H${xm}V${y1}H${x1}`; };
+  const own = gp => gp.querySelector(':scope > .s-card');
   let dpath = '';
   const root = strip.querySelector('.s-root');
+  strip.querySelectorAll('.s-groups > .s-group, .s-groups > .s-row').forEach(gp => { const c = own(gp); if (c) dpath += elbow(root, c); });
   strip.querySelectorAll('.s-group').forEach(gp => {
-    const parent = gp.querySelector('.s-card.parent');
-    dpath += elbow(root, parent);
-    gp.querySelectorAll('.s-row > .s-card').forEach(c => dpath += elbow(parent, c));
+    const me = own(gp);
+    gp.querySelectorAll(':scope > .s-rows > .s-group, :scope > .s-rows > .s-row').forEach(ch => { const c = own(ch); if (me && c) dpath += elbow(me, c); });
   });
   svg.setAttribute('width', box.width); svg.setAttribute('height', box.height);
   document.getElementById('forkpath').setAttribute('d', dpath);
@@ -219,10 +227,10 @@ function showChoices(d) {
     const c = d.choices[+b.dataset.i], cur = Object.fromEntries((localStorage.getItem(USE_KEY) || '').split(',').filter(Boolean).map(p => p.split(':')));
     if (b.dataset.alt === '1') cur[c.child.id] = c.alternate.id; else delete cur[c.child.id];
     localStorage.setItem(USE_KEY, Object.entries(cur).map(p => p.join(':')).join(','));
-    fetch(`{{ url_for('api_lineage') }}?root=${encodeURIComponent(ROOT)}&use=${useParam()}`).then(r => r.json()).then(n => { linesData = n; showChoices(n); showLines(); });
+    fetch(`{{ url_for('api_lineage') }}?root=${encodeURIComponent(ROOT)}&gens=4&use=${useParam()}`).then(r => r.json()).then(n => { linesData = n; showChoices(n); showLines(); });
   };
 }
-fetch(`{{ url_for('api_lineage') }}?root=${encodeURIComponent(ROOT)}&use=${useParam()}`).then(r => r.json()).then(d => {
+fetch(`{{ url_for('api_lineage') }}?root=${encodeURIComponent(ROOT)}&gens=4&use=${useParam()}`).then(r => r.json()).then(d => {
   linesData = d; showChoices(d);
   cy = cytoscape({ container: document.getElementById('cy'), layout: { name: 'preset' }, style: STYLE,
                    wheelSensitivity: 0.25, minZoom: 0.05, maxZoom: 2.5 });
