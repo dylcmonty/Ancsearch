@@ -173,8 +173,14 @@ sources:
     url: https://www.usgs.gov/us-board-on-geographic-names
     tier: 1
     coverage: {region: US}
-    records: [gazetteer]
+    records: [gazetteer, cemetery locations]
     access: bulk
+    how: >-
+      Cemetery coordinates: the current DomesticNames files no longer carry the Cemetery feature class. Archived state
+      files still do (pipe-delimited, FEATURE_CLASS = Cemetery, decimal lat/lon):
+      https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/Archive/MainDomestic/<ST>_Features_20210825.txt,
+      or the 2020 copies at https://web.archive.org/web/20201103id_/https://geonames.usgs.gov/docs/stategaz/<ST>_Features.zip.
+      Download a state once and search locally. Some rows have 0,0 coordinates.
     ai_use: allowed
     terms_checked: null
   - id: blm-glo
@@ -200,6 +206,11 @@ sources:
   - {id: scotlandspeople, name: ScotlandsPeople, url: "https://www.scotlandspeople.gov.uk/", tier: 2, records: [vital-record, census, church-record], access: manual, ai_use: unverified, terms_checked: null}
   - {id: jewishgen, name: JewishGen, url: "https://www.jewishgen.org/", tier: 2, records: [vital-record, burial, yizkor], access: manual, ai_use: unverified, terms_checked: null}
   - {id: usgenweb, name: USGenWeb / county GenWeb sites, url: "http://www.usgenweb.org/", tier: 2, records: [transcriptions, queries, county guides], access: manual, ai_use: unverified, terms_checked: null}
+  - {id: wv-archives-vrr, name: West Virginia Archives Vital Research Records, url: "https://archive.wvculture.org/vrr/", tier: 2, records: [vital-record], access: search-only, how: "GET search needs County=All&Year=All&PlusMinus=0&Search=Exact (an empty County returns nothing; county searches need an empty FirstName=). va_view.aspx pages link the register image at images.wvculture.org/<film>/<frame>.jpg (https). Death registers often name the burial place.", ai_use: unverified, terms_checked: null}
+  - {id: ohio-obituary-index, name: Ohio Obituary Index (Rutherford B. Hayes Presidential Library), url: "https://www.rbhayes.org/ohio-obituary-index/", tier: 2, records: [obituary, burial], access: search-only, how: "Detail pages: /ohio-obituary-index/obituary-detail/?Obit_ID=<n>. The Notes field often records the cemetery. Has a rate-based WAF, so go slowly.", ai_use: unverified, terms_checked: null}
+  - {id: interment-net, name: Interment.net cemetery transcriptions, url: "https://interment.net/", tier: 2, records: [cemetery], access: search-only, how: "County lists at /us/<st>/<county>.htm; cemetery pages at /data/us/<st>/<county>/<x>.htm", ai_use: unverified, terms_checked: null}
+  - {id: sar-patriots, name: SAR Patriot Research System, url: "https://sarpatriots.sar.org/", tier: 2, records: [military, burial], access: search-only, how: "Patriot pages /patriot/display/<n> give the burial cemetery and sometimes grave GPS. The search form refuses automated POSTs; find patriot numbers through search-engine results.", ai_use: unverified, terms_checked: null}
+  - {id: georgia-historic-newspapers, name: Georgia Historic Newspapers, url: "https://gahistoricnewspapers.galileo.usg.edu/", tier: 2, records: [newspaper], access: search-only, how: "Date range: dateFilterType=range&date1=YYYY-MM-DD&date2=YYYY-MM-DD; filter by lccn=<id>; phrasetext= and andtext= work", ai_use: unverified, terms_checked: null}
   - {id: state-archives, name: State archives and vital-records offices, tier: 2, records: [vital-record, probate, court], access: manual, ai_use: unverified, terms_checked: null}
   - {id: county-records, name: County courthouses (deeds, wills, court), tier: 2, records: [land, probate, court], access: manual, ai_use: unverified, terms_checked: null}
   - {id: church-archives, name: Diocesan and denominational archives, tier: 2, records: [church-record], access: manual, ai_use: unverified, terms_checked: null}
