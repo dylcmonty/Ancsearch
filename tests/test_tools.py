@@ -222,7 +222,8 @@ def test_map_view(imported):
     store.save("0-M", p.data)
     (store.ws.research / "places.yaml").write_text('"Example County, USA": [40.0, -90.0]\n')
     c = create_app(store).test_client()
-    assert c.get("/map").status_code == 200
+    page = c.get("/map")
+    assert page.status_code == 200 and b"data-chip" in page.data and b'data-all="none"' in page.data   # line switches
     d = c.get("/api/map?gens=2").get_json()
     # the two paternal lines and the mother's maternal line; the father's mother's line has no haplogroup, so it is left out
     assert [l["key"] for l in d["lines"]] == ["MM", "FM", "FF"] and d["lines"][0]["people"][0]["id"] == "0-MM"

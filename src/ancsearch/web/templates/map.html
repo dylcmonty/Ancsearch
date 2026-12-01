@@ -198,7 +198,12 @@ function build(world, d) {
         <span class="yr">${esc(p.years || '')}</span>${p.birth ? placeLine('b.', p.birth) : '<div class="pl"><em>no birthplace recorded</em></div>'}${placeLine('d.', p.death)}${placeLine('bur.', p.burial)}
         ${(p.lived || []).length ? `<div class="pl"><b>lived</b> ${p.lived.map(l => esc(l.place.split(',')[0]) + (l.lat == null ? '*' : '')).join(' · ')}</div>` : ''}</li>`).join('') + '</ol>';
   };
-  let html = `<div class="sidebtns"><button data-all="father">father's side</button><button data-all="mother">mother's side</button><button data-all="all">all</button></div>`;
+  // always-visible switches: one chip per line (click: show / hide; double-click: only this one) and side presets
+  const chipName = s => !s.line ? 'Core' : s.line.follows === 'mother'
+    ? `${((s.line.start || {}).name || 'Maternal').split(' ')[0]} (mt)` : (s.line.surname || (s.people[0] || {}).name || 'not recorded');
+  let html = `<div class="mapctl"><div class="sidebtns"><button data-all="father">father's</button><button data-all="mother">mother's</button><button data-all="all">all</button><button data-all="none">none</button></div>
+    <div class="chips">${sets.map(s => `<button class="chip" data-chip="${esc(s.key)}" style="--c:${s.color}"
+      title="${esc(s.line ? s.title + (s.line.terminal ? ' · ' + s.line.terminal.label : '') : 'The root and the ancestors up to the line heads')} (click to show or hide, double-click to show only this)"><i></i>${esc(chipName(s))}</button>`).join('')}</div></div>`;
   html += block(sets[0]) + sets.slice(1).map(block).join('');
   if (d.missing.length) html += `<h3>Places to add</h3><p class="muted small">Add these to <code>research/places.yaml</code> in the workspace as <code>"place": [lat, lon]</code> to put them on the map (* in the list above).</p><ul class="missing">` +
     d.missing.map(m => `<li>${esc(m)}</li>`).join('') + '</ul>';
@@ -214,11 +219,18 @@ function build(world, d) {
     showHidden();
   });
   list.addEventListener('click', e => {
+    const chip = e.target.closest('button[data-chip]');
+    if (chip) { const k = chip.dataset.chip; if (hidden.has(k)) hidden.delete(k); else hidden.add(k); showHidden(); return; }
     const b = e.target.closest('button[data-all]'); if (!b) return;
     const side = b.dataset.all;
     hidden.clear();
-    if (side !== 'all') d.lines.filter(l => l.side !== side).forEach(l => hidden.add(l.suffix));
-    list.querySelectorAll('input[data-hide]').forEach(i => i.checked = !hidden.has(i.dataset.hide));
+    if (side === 'none') sets.forEach(s => hidden.add(s.key));
+    else if (side !== 'all') d.lines.filter(l => l.side !== side).forEach(l => hidden.add(l.suffix));
+    showHidden(); if (side !== 'none') fit();
+  });
+  list.addEventListener('dblclick', e => {
+    const chip = e.target.closest('button[data-chip]'); if (!chip) return;
+    hidden.clear(); sets.forEach(s => { if (s.key !== chip.dataset.chip) hidden.add(s.key); });
     showHidden(); fit();
   });
   showHidden();
@@ -229,6 +241,8 @@ function showHidden() {
   groups.forEach(g => g.off = hidden.has(g.tag));
   marks.forEach(m => m.off = hidden.has(m.tag));
   list.querySelectorAll('ol[data-set]').forEach(o => o.classList.toggle('off', hidden.has(o.dataset.set)));
+  list.querySelectorAll('input[data-hide]').forEach(i => i.checked = !hidden.has(i.dataset.hide));
+  list.querySelectorAll('button[data-chip]').forEach(b => b.classList.toggle('off', hidden.has(b.dataset.chip)));
   applyView();
 }
 
