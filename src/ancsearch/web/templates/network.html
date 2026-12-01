@@ -102,8 +102,8 @@ function showLines() {
   Object.values(d.ancestors || {}).forEach(n => byId[n.id] = n);
   document.getElementById('coolsw').innerHTML = d.lines.filter(l => l.side === 'father').map(l => `<i style="background:${l.color}"></i>`).join('');
   document.getElementById('warmsw').innerHTML = d.lines.filter(l => l.side === 'mother').map(l => `<i style="background:${l.color}"></i>`).join('');
-  const row = line => {
-    const head = line.chain[0], rest = line.chain.slice(1);
+  const row = (line, skip = 0) => {
+    const head = line.chain[skip], rest = line.chain.slice(skip + 1);
     line.chain.forEach(n => byId[n.id] = n);
     if (line.terminal) haps[line.key] = line.terminal;
     const st = `style="--c:${line.color}"`;
@@ -116,16 +116,21 @@ function showLines() {
   };
   // the fork: each ancestor between the root and the line heads is a card with its two parents' groups beside it
   const nest = s => {
-    if (s.length === G) return row(d.lines.find(l => l.suffix === s));
+    if (s.length === G) {                    // a line head; the maternal line branches off the all-mothers head
+      const ln = d.lines.find(l => l.suffix === s && l.follows === 'father');
+      const mt = d.lines.find(l => l.suffix === s + 'F' && l.follows === 'mother');
+      if (!mt || !ln.chain.length) return row(ln) + (mt ? row(mt) : '');
+      return `<div class="s-group">${pcard(ln.chain[0], 'mid')}<div class="s-fork"></div><div class="s-rows">${row(ln, 1)}${row(mt)}</div></div>`;
+    }
     const n = d.ancestors[s], cls = s.length === 1 ? 'parent' : 'mid';
     const self = n ? pcard(n, cls) : `<span class="s-card ${cls} none">not recorded</span>`;
     return `<div class="s-group">${self}<div class="s-fork"></div><div class="s-rows">${nest(s + 'M')}${nest(s + 'F')}</div></div>`;
   };
   const longest = d.lines.filter(l => l.chain.length).sort((a, b) => b.chain.length - a.chain.length).slice(0, 3);
   strip.innerHTML = `<button class="s-root" data-id="${esc(d.root.id)}">${esc(d.root.name)}</button><div class="s-fork"></div>
-    <div class="s-groups">${G === 1 ? row(d.lines[0]) + row(d.lines[1]) : nest('M') + nest('F')}</div><svg class="s-links"><path id="forkpath"/></svg>
+    <div class="s-groups">${nest('M') + nest('F')}</div><svg class="s-links"><path id="forkpath"/></svg>
     <div class="s-cap"><span>each bar is one generation · hover for the person, click to open their local tree</span>
-      <span>longest: ${longest.map(l => `${esc(l.surname || l.chain[0].name)} ${l.chain.length + G}`).join(' · ')} generations</span></div>`;
+      <span>longest: ${longest.map(l => `${esc(l.follows === 'mother' ? 'maternal line' : (l.surname || l.chain[0].name))} ${l.chain.length + l.suffix.length}`).join(' · ')} generations</span></div>`;
   sizeStrip();
   document.getElementById('people').innerHTML =
     Object.values(byId).map(n => `<option value="${esc(n.id)}">${esc(n.name)} ${esc(n.years)}</option>`).join('');

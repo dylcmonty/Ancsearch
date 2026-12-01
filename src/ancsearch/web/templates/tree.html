@@ -184,12 +184,12 @@ function draw() {
 // ---- legend
 function drawLegend() {
   const side = s => data.lines.filter(l => l.side === s).map(l => `<li data-line="${esc(l.suffix)}" style="--c:${l.color}">
-      <i></i><div><b>${esc(l.surname || l.head || 'not recorded')}</b> <span class="muted small">${esc(l.title.replace(/'s line$/, ''))}</span>
+      <i></i><div><b>${esc(l.follows === 'mother' ? 'Maternal line' : (l.surname || l.head || 'not recorded'))}</b> <span class="muted small">${esc(l.title)}</span>
       <div class="small muted">${l.gens ? `${l.gens} generation${l.gens > 1 ? 's' : ''}${l.gens > 1 ? ' · to ' + esc(l.end) : ''}` : 'no one recorded'}${l.terminal ? ' · ' + esc(l.terminal) : ''}</div></div></li>`).join('');
   const nb = data.nodes.filter(n => n.kind === 'notable').length, ns = data.nodes.filter(n => n.kind === 'side-end').length;
   legend.innerHTML = `<h3>Father's side</h3><ol>${side('father')}</ol><h3>Mother's side</h3><ol>${side('mother')}</ol>
     <h3>Key</h3><ul class="key">
-      <li><i class="k thin"></i>direct paternal line joining a coloured line (${ns})</li>
+      ${ns ? `<li><i class="k thin"></i>direct paternal line joining a coloured line (${ns})</li>` : ''}
       <li><i class="k white"></i>to a notable ancestor (${nb} shown); white dots are the people in between</li>
       <li><i class="k gap"></i>research gap (dashed)</li>
       <li><span class="kd">⛨</span>coat of arms where recorded, carried down the father's line; otherwise a silhouette</li>
@@ -218,7 +218,7 @@ gDots.addEventListener('mouseover', e => {
     (n.title ? `<div class="hc-row"><b>${esc(n.title)}</b></div>` : '') +
     (n.birth ? `<div class="hc-row"><b>Born</b> ${esc(n.birth)}</div>` : '') +
     (n.death ? `<div class="hc-row"><b>Died</b> ${esc(n.death)}</div>` : '') +
-    (line ? `<div class="hc-row"><i class="hc-sw" style="background:${line.color}"></i>${esc(line.surname || '')} · ${esc(line.title)}${n.kind.startsWith('side') ? ' (joins it through a paternal line)' : ''}</div>` : '') +
+    (line ? `<div class="hc-row"><i class="hc-sw" style="background:${line.color}"></i>${esc([line.follows === 'mother' ? '' : line.surname, line.title].filter(Boolean).join(' · '))}${n.kind.startsWith('side') ? ' (joins it through a paternal line)' : ''}</div>` : '') +
     (n.kind === 'branch' || n.kind === 'notable' ? '<div class="hc-row muted">on the way to a notable ancestor</div>' : '') +
     (im && im.kind === 'arms' ? `<div class="hc-row small">Arms${im.family ? ' of ' + esc(im.family) : ''}${im.from ? ', carried down from ' + esc(im.from) : ''}</div>` : '') +
     (n.gap ? `<div class="hc-row small"><b>Research gap</b> below: ${esc(n.gap)}</div>` : '') +

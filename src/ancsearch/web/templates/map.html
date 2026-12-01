@@ -118,6 +118,7 @@ function build(world, d) {
   document.getElementById('land').setAttribute('d', world.land.map(r => ringPath(r, true)).join(''));
   document.getElementById('lines').setAttribute('d', world.lines.map(r => ringPath(r, false)).join(''));
   const coreBy = Object.fromEntries(d.core.map(p => [p.suffix, p]));
+  const headBy = Object.fromEntries(d.lines.filter(l => l.people.length).map(l => [l.suffix, l.people[0]]));   // a line can branch off another's head
   // every person drawn once: the root and the ancestors up to the line heads in a neutral colour, then each line
   const sets = [{ key: 'core', color: CORE, people: d.core, title: 'Up to the line heads' },
                 ...d.lines.map(l => ({ key: l.suffix, color: l.color, people: l.people, title: l.title, line: l }))];
@@ -125,7 +126,7 @@ function build(world, d) {
   sets.forEach(set => {
     const tag = set.key, c = set.color;
     // birthplaces: consecutive people at one spot share a marker; a route runs from the more recent to the earlier
-    const start = set.line ? coreBy[set.line.child] : null;
+    const start = set.line ? coreBy[set.line.child] || headBy[set.line.child] : null;
     const seq = (start ? [start] : []).concat(set.people);
     const located = []; let skipped = 0;
     seq.forEach((p, i) => {
@@ -189,7 +190,7 @@ function build(world, d) {
   const placeLine = (lab, e) => e && (e.place || e.lat != null) ? `<div class="pl"><b>${lab}</b> ${esc(e.date ? yr(e.date) + ' ' : '')}${esc(e.place || '')}${e.lat == null ? ' <em>(not located)</em>' : e.approx ? ' <em>(region only)</em>' : ''}${e.inferred ? ' <em>(inferred)</em>' : ''}</div>` : '';
   const block = set => {
     const loc = set.people.filter(p => p.lat != null).length;
-    const name = set.line ? `${esc(set.line.surname || (set.people[0] || {}).name || 'not recorded')} <span class="muted">${esc(set.title.replace(/'s line$/, ''))}</span>` : esc(set.title);
+    const name = set.line ? `${esc(set.line.follows === 'mother' ? 'Maternal line' : (set.line.surname || (set.people[0] || {}).name || 'not recorded'))} <span class="muted">${esc(set.title)}</span>` : esc(set.title);
     return `<h3 class="lt" style="--c:${set.color}"><input type="checkbox" data-hide="${esc(set.key)}" ${hidden.has(set.key) ? '' : 'checked'}><i></i>${name}
         <span class="muted">${loc}/${set.people.length}</span></h3>
       <ol data-set="${esc(set.key)}" class="${hidden.has(set.key) ? 'off' : ''}" style="--c:${set.color}">` +

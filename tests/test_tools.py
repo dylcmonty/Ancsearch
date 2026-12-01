@@ -224,7 +224,7 @@ def test_map_view(imported):
     c = create_app(store).test_client()
     assert c.get("/map").status_code == 200
     d = c.get("/api/map?gens=2").get_json()
-    assert [l["key"] for l in d["lines"]] == ["ff", "fm", "mf", "mm"] and d["lines"][0]["people"][0]["id"] == "0-MM"
+    assert [l["key"] for l in d["lines"]] == ["ff", "fm", "mf", "mm", "mt"] and d["lines"][0]["people"][0]["id"] == "0-MM"
     father = next(p for p in d["core"] if p["suffix"] == "M")
     assert (father["id"], father["lat"], father["lon"], father["approx"]) == ("0-M", 40.0, -90.0, True)
     assert father["birth"]["approx"] is True and father["birth"]["inferred"] is True
@@ -244,12 +244,14 @@ def test_lineage_stacks(imported):
     assert c.get("/lineage").status_code == 200 and c.get("/network").status_code == 200
     d = c.get("/api/lineage?gens=2").get_json()
     lines = {l["key"]: l for l in d["lines"]}
-    assert list(lines) == ["ff", "fm", "mf", "mm"] and d["root"]["id"] == "0"
+    assert list(lines) == ["ff", "fm", "mf", "mm", "mt"] and d["root"]["id"] == "0"
     assert lines["ff"]["parent"]["id"] == "0-M" and lines["ff"]["chain"][0]["id"] == "0-MM"
     assert lines["ff"]["terminal"]["value"] == "R-M269"          # the father's Y
-    assert lines["fm"]["terminal"]["value"] == "K1"              # the father's mt is his mother's line
-    assert lines["mm"]["terminal"]["value"] == "H1"
+    assert all(lines[k]["follows"] == "father" for k in ("ff", "fm", "mf", "mm"))    # surname lines only ...
+    assert lines["fm"]["terminal"] is None                       # ... so the father's mt is not drawn
     assert lines["mf"]["terminal"] is None                       # a mother carries no Y
+    mt = lines["mt"]                                             # ... except the mother's direct maternal line
+    assert (mt["follows"], mt["suffix"], mt["side"], mt["terminal"]["value"]) == ("mother", "FFF", "mother", "H1")
 
 
 def test_research_loop(imported, tmp_path):
@@ -415,13 +417,13 @@ def test_sixteen_lines_and_map_layers(imported):
     (store.ws.research / "places.yaml").write_text('"Example County, USA": [40.0, -90.0]\n')
     c = create_app(store).test_client()
     d = c.get("/api/lineage").get_json()
-    assert d["gens"] == 4 and len(d["lines"]) == 16 and d["lines"][0]["suffix"] == "MMMM"
+    assert d["gens"] == 4 and len(d["lines"]) == 17 and d["lines"][0]["suffix"] == "MMMM" and d["lines"][-1]["key"] == "mt"
     assert set(d["ancestors"]) >= {"M", "F", "MM", "MF", "MMM"}
     first = d["lines"][0]
     assert first["chain"][0]["id"] == "0-MMMM" and first["chain"][1]["id"] == "0-MMMMM" and first["surname"] == "Example"
     assert first["terminal"]["value"] == "R-M269" and first["color"] == views.LINE_COLORS["MMMM"]
     assert all(l["side"] == ("father" if l["suffix"][0] == "M" else "mother") for l in d["lines"])
-    assert len({l["color"] for l in d["lines"]}) == 16
+    assert len({l["color"] for l in d["lines"]}) == 17
     assert views.line_color("MM") == views.LINE_COLORS["MMMM"] and views.line_title("MF") == "Father's mother's line"
     m = c.get("/api/map").get_json()
     row = m["lines"][0]["people"][0]
@@ -455,7 +457,9 @@ def test_family_tree_view(imported, tmp_path):
     g = tree.build(store)
     assert ft.notability(g.nodes["0-MMMMFFM"]) == (1, "King of Exampleland")
     assert ft.notability(g.nodes["0-MMMMFMMMM"]) == (0, "")              # a given name, not a title
-    d = ft.family_tree(g, "0", rank=2)
+    by = {n["id"]: n for n in ft.family_tree(g, "0", rank=2)["nodes"]}      # default: coloured lines + white branches
+    assert by["0-MMMMF"]["kind"] == "branch" and "0-MMMMFMMMM" not in by
+    d = ft.family_tree(g, "0", rank=2, sides=True)
     by = {n["id"]: n for n in d["nodes"]}
     assert by["0"]["kind"] == "root" and by["0-MMMM"]["kind"] == "head" and by["0-MMMMM"]["kind"] == "end"
     assert by["0-MMMMM"]["line"] == "MMMM" and by["0-MMMMF"]["kind"] == "side"
@@ -511,3 +515,32 @@ people:
     d = store.load("0-MM").data
     assert d["media"]["arms"]["file"] == "arms/example.svg" and d["notable"].startswith("first")
     assert validate_data({"identity": {}, "media": {"arms": {"file": "../x.svg"}}})
+
+
+def test_surname_lines_and_maternal_line(imported):
+    """Every line is a surname line (a woman heads her father's); the maternal line branches off the all-mothers head."""
+    from ancsearch import tree
+    from ancsearch.web import familytree as ft
+    from ancsearch.web import views
+    store, _ = imported
+    for a, given, sex, sur in (("0-F", "Mae", "F", "Sample"), ("0-FF", "Ida", "F", "Old"), ("0-FFF", "Ora", "F", "Elder"),
+                               ("0-FFFF", "Una", "F", "Carr"), ("0-FFFFM", "Abe", "M", "Carr"), ("0-FFFFF", "Eve", "F", "Stone"),
+                               ("0-FFFFFF", "Ivy", "F", "Moss"), ("0-MMM", "Amos", "M", "Example"), ("0-MMMF", "Ruth", "F", "Wells"),
+                               ("0-MMMFM", "Josiah", "M", "Wells"), ("0-MMMFMM", "Jared", "M", "Wells")):
+        if not store.exists(a):
+            store.save(a, {"identity": {"name": {"given": given, "surname": sur}, "sex": sex}})
+    g = tree.build(store)
+    d = views.lineage(g, "0")
+    lines = {l["key"]: l for l in d["lines"]}
+    w = lines["MMMF"]
+    assert [c["id"] for c in w["chain"]] == ["0-MMMF", "0-MMMFM", "0-MMMFMM"] and w["follows"] == "father"
+    assert w["surname"] == "Wells" and w["title"].endswith("mother's paternal line")
+    assert [c["id"] for c in lines["FFFF"]["chain"]] == ["0-FFFF", "0-FFFFM"]
+    mt = lines["mt"]
+    assert [c["id"] for c in mt["chain"]] == ["0-FFFFF", "0-FFFFFF"] and mt["color"] == views.MATERNAL_COLOR
+    by = {n["id"]: n for n in ft.family_tree(g, "0", rank=0)["nodes"]}
+    assert by["0-FFFFF"]["down"] == "0-FFFF" and by["0-FFFFF"]["line"] == "FFFFF" and by["0-FFFFF"]["color"] == views.MATERNAL_COLOR
+    assert by["0-FFFF"]["lines"] == ["FFFF", "FFFFF"] and by["0-FFFFM"]["line"] == "FFFF"
+    assert by["0-FFFFF"]["level"] == 5 and "FFFFF" in by["0-FF"]["lines"]
+    m = views.line_places(g, {}, "0")
+    assert m["lines"][-1]["child"] == "FFFF" and m["lines"][-1]["people"][0]["id"] == "0-FFFFF"

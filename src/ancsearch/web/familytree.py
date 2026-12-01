@@ -4,11 +4,12 @@ What is drawn
 -------------
 * ``root`` and ``core``: the root and every ancestor up to the line heads.  Their edges carry one strand per
   line passing through them, so the trunk is a bundle that splits generation by generation.
-* ``line``: each line's head and every earlier father (head is a man) or mother (head is a woman), in the
-  line's colour.  A ``descends_from`` gap is a dashed stretch as tall as the generations it is thought to span.
-* ``side``: a direct paternal line that joins a coloured line: the father of a woman on a mother line, or the
-  mother of a man on a father line followed up through her fathers.  Drawn as a thinner tributary in the same
-  colour when it is at least ``side_min`` men long, or holds a notable person or a coat of arms.
+* ``line``: each line's head and every earlier father (a woman heads her father's line), in the line's colour;
+  the mother's direct maternal line branches off the all-mothers head and follows mothers.  A ``descends_from``
+  gap is a dashed stretch as tall as the generations it is thought to span.
+* ``side`` (only with ``sides=True``): a direct paternal line that joins a coloured line through a woman: the
+  mother of a man on a line followed up through her fathers.  Drawn as a thinner tributary in the same colour
+  when it is at least ``side_min`` men long, or holds a notable person or a coat of arms.
 * ``branch``: white twigs leading from anything above to notable people (titles found in the name, such as
   "King of ...", or a ``notable`` field on the profile).  The people in between are plain white dots.
 
@@ -124,40 +125,42 @@ def _gap_gens(label: str) -> int:
 
 
 def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, gens: int = 4, rank: int = 2,
-                side_min: int = 3, limit: int = 900) -> dict:
+                side_min: int = 3, limit: int = 900, sides: bool = False) -> dict:
     """Nodes and edges of the Tree view, laid out.  ``rank`` (0-4) chooses how far down the titles the white
     branches reach (0 = no branches); ``limit`` caps how many branch dots are added."""
     data = views.lineage(g, root, use, gens)
     gens = data["gens"]
     images = Images(g)
     nodes: dict[str, dict] = {}
+    colors = {ln["suffix"]: ln["color"] for ln in data["lines"]}
+    suffixes = [ln["suffix"] for ln in data["lines"]]
 
     def add(a: str, kind: str, level: float, down: str | None, line: str = "", gap: str = "", lines=(), side=""):
         if a in nodes or a not in g.nodes:
             return False
         nr, title = notability(g.nodes[a])
         nodes[a] = {**views.node_info(g, a), "kind": kind, "level": level, "down": down, "up": [], "main": None,
-                    "line": line, "color": views.line_color(line) if line else "", "gap": gap,
+                    "line": line, "color": colors.get(line) or (views.line_color(line) if line else ""), "gap": gap,
                     "lines": list(lines), "side": side, "rank": nr, "title": title, "image": images.image(a)}
         if down:
             nodes[down]["up"].append(a)
         return True
 
-    add(root, "root", 0, None, lines=[ln["suffix"] for ln in data["lines"]])
+    add(root, "root", 0, None, lines=suffixes)
     at = {"": root}
     for k in range(1, gens):
         for t in product("MF", repeat=k):
             s = "".join(t)
             a = data["ancestors"].get(s, {}).get("id")
             below = at.get(s[:-1])
-            if a and below and add(a, "core", k, below, lines=[x for x in (ln["suffix"] for ln in data["lines"]) if x.startswith(s)],
+            if a and below and add(a, "core", k, below, lines=[x for x in suffixes if x.startswith(s)],
                                    side="father" if s[0] == "M" else "mother"):
                 at[s] = a
 
-    # coloured lines
+    # coloured lines (the maternal line comes last and starts above the head it branches from)
     line_nodes: list[tuple[str, dict]] = []
     for ln in data["lines"]:
-        s, below, level = ln["suffix"], at.get(ln["suffix"][:-1]), gens
+        s, below, level = ln["suffix"], at.get(ln["suffix"][:-1]), len(ln["suffix"])
         side = ln["side"]
         for i, c in enumerate(ln["chain"]):
             if not below:
@@ -165,10 +168,13 @@ def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, ge
             gap = c.get("gap") or ""
             level += _gap_gens(gap) if (i and gap) else (1 if i else 0)
             kind = "head" if i == 0 else ("end" if i == len(ln["chain"]) - 1 else "line")
-            if not add(c["id"], kind, level, below, line=s, gap=gap, lines=[s], side=side):
+            if not add(c["id"], kind, level, below, line=s, gap=gap, side=side,
+                       lines=[x for x in suffixes if x.startswith(s)] if i == 0 else [s]):
                 break
             if i:
                 nodes[below]["main"] = c["id"]
+            else:
+                at[s] = c["id"]
             line_nodes.append((c["id"], ln))
             below = c["id"]
 
@@ -181,7 +187,7 @@ def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, ge
             a = views.parents_using(g, a, use)[0]
         return out
 
-    for a, ln in line_nodes:
+    for a, ln in (line_nodes if sides else []):
         f, m = views.parents_using(g, a, use)
         off = m if ln["follows"] == "father" else f
         if not off or off in nodes:

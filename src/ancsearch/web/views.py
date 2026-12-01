@@ -323,25 +323,29 @@ def ancestor_lines(g: Graph, root: str = "0", maternal: str = "mt", branches: bo
             "rows": {"father": len(top), "mother": len(bottom)}}
 
 
-# ------------------------------------------------------------------ lineage: 2**gens stacks
-# One colour per ancestor line, keyed by the path from the root to the line's head (M = father, F = mother).
-# The father's side is drawn in cool colours and the mother's side in warm ones; the four corner lines keep the
-# colours the four-stack view used (sea foam, cerulean, pastel yellow, salmon).
+# ------------------------------------------------------------------ lineage: 2**gens surname lines + the maternal line
+# One colour per ancestor line, keyed by the path from the root to the line's head (M = father, F = mother).  Every
+# line is the head's paternal (surname) line; one more line, ``MATERNAL``, is the mother's direct maternal line.
+# The father's side is drawn in cool colours and the mother's side in warm ones.
 LINE_COLORS = {
     "MMMM": "#a9c9a9", "MMMF": "#b8a9e3", "MMFM": "#3fb3a3", "MMFF": "#a4d3f0",   # sea foam, lavender, teal, baby blue
     "MFMM": "#a6cf5b", "MFMF": "#7d7fe6", "MFFM": "#b77fd6", "MFFF": "#6f9fd8",   # lime, indigo, violet, cerulean
     "FMMM": "#e2cd82", "FMMF": "#f0a0bf", "FMFM": "#c7714f", "FMFF": "#c9a23a",   # pastel yellow, pink, terracotta, earth yellow
-    "FFMM": "#d652a3", "FFMF": "#f08a3c", "FFFM": "#b0405f", "FFFF": "#d9603f",   # magenta, sunset orange, burgundy, salmon
+    "FFMM": "#d652a3", "FFMF": "#f08a3c", "FFFM": "#b0405f", "FFFF": "#e0353f",   # magenta, sunset orange, burgundy, red
 }
+MATERNAL = "mt"                       # key of the mother's direct maternal line
+MATERNAL_COLOR = "#d9603f"            # salmon
 LEGACY_KEYS = {"MM": "ff", "MF": "fm", "FM": "mf", "FF": "mm"}     # the four-stack keys (gens=2)
 COLOR_NAMES = dict(zip(LINE_COLORS, ("sea foam", "lavender", "teal", "baby blue", "lime", "indigo", "violet", "cerulean",
                                      "pastel yellow", "pink", "terracotta", "earth yellow", "magenta", "sunset orange",
-                                     "burgundy", "salmon")))
+                                     "burgundy", "red"))) | {MATERNAL: "salmon"}
 
 
 def line_color(suffix: str) -> str:
-    """Colour of the line whose head is reached from the root by ``suffix``; shorter or longer paths reuse the
-    colour of the first four steps (padded with the line's own step), so every depth gets a stable colour."""
+    """Colour of the surname line whose head is reached from the root by ``suffix``; shorter or longer paths reuse
+    the colour of the first four steps (padded with the line's own step), so every depth gets a stable colour."""
+    if suffix == MATERNAL:
+        return MATERNAL_COLOR
     s = (suffix + suffix[-1] * 4)[:4] if suffix else "MMMM"
     return LINE_COLORS.get(s, "#9b9b97")
 
@@ -411,14 +415,16 @@ def _haplo(g: Graph, key: str, carriers: list[str | None], root: str) -> dict | 
 
 
 def lineage(g: Graph, root: str = "0", use: dict[str, str] | None = None, gens: int = 4) -> dict:
-    """``2**gens`` stacks for the Lineage view, one per ancestor ``gens`` generations up.
+    """The Lineage view's stacks: ``2**gens`` surname lines and the mother's direct maternal line.
 
-    Each line is headed by that ancestor (``chain[0]``) and continues through every earlier father (when the head
-    is a man) or mother (when she is a woman), crossing ``descends_from`` gaps.  ``suffix`` is the path from the
-    root to the head (``MFFM`` = father's mother's mother's father); ``key`` is the suffix, or the old four-stack
-    key (ff, fm, mf, mm) when ``gens`` is 2.  ``ancestors`` holds the people between the root and the heads, keyed
-    by their suffix, so a page can draw the fork.  ``terminal`` is the haplogroup the line carries when a profile on
-    it (or below it, on the same uninterrupted father or mother line) records one; a woman carries no Y.
+    Surname lines: one per ancestor ``gens`` generations up (the head, ``chain[0]``), continuing through every
+    earlier father, crossing ``descends_from`` gaps; when the head is a woman the line is her father's.  ``suffix``
+    is the path from the root to the head (``MFFM`` = father's mother's mother's father); ``key`` is the suffix, or the
+    old four-stack key (ff, fm, mf, mm) when ``gens`` is 2.  The last line (``key`` "mt", ``follows`` "mother") is the
+    root's maternal line beyond the heads: its chain starts at the mother of the all-mothers head (``suffix`` is
+    ``F`` * (gens + 1)), so it branches off that head.  ``ancestors`` holds the people between the root and the heads,
+    keyed by their suffix, so a page can draw the fork.  ``terminal`` is the haplogroup the line carries when a profile
+    on it (or below it, on the same uninterrupted father or mother line) records one; a woman carries no Y.
 
     ``use`` (``{child: parent}``) follows an alternate parent where one is recorded; ``choices`` lists every
     such fork so the page can offer the switch.
@@ -452,27 +458,36 @@ def lineage(g: Graph, root: str = "0", use: dict[str, str] | None = None, gens: 
             if a:
                 fork(a, ("father", "mother"))
                 ancestors[s] = node_info(g, a)
-    for t in product("MF", repeat=gens):
-        s = "".join(t)
-        step = 0 if s[-1] == "M" else 1
+
+    def add_line(s: str, step: int, key: str, title: str, color: str) -> None:
         head = node_at(s)
         chain = _chain(g, head, step, use)
         for c in chain:
             fork(c["id"], ("father",) if step == 0 else ("mother",))
         # people below the head who carry the same haplogroup: the same uninterrupted father (Y) or mother (mt) line
+        follow = "M" if step == 0 else "F"
         carriers = []
-        for i in range(gens):
+        for i in range(len(s)):
             n = node_at(s[:i])
-            if n and all(c == s[-1] for c in s[i:]) and (step == 1 or g.nodes[n].sex != "F"):
+            if n and all(c == follow for c in s[i:]) and (step == 1 or g.nodes[n].sex != "F"):
                 carriers.append(n)
-        carriers += [c["id"] for c in chain]
+        carriers += [c["id"] for c in chain if step == 1 or g.nodes[c["id"]].sex != "F"]
         parent = node_at(s[:1])
         hp = g.nodes[head].data.get("identity", {}).get("name", {}) if head else {}
-        lines.append({"key": LEGACY_KEYS.get(s, s) if gens == 2 else s, "suffix": s, "title": line_title(s),
-                      "side": "father" if s[0] == "M" else "mother", "follows": "father" if step == 0 else "mother",
-                      "color": line_color(s), "surname": str((hp or {}).get("surname") or ""),
+        if step == 0 and head and g.nodes[head].sex == "F":       # a woman heads her father's line: his surname
+            f = parents_using(g, head, use)[0]
+            hp = (g.nodes[f].data.get("identity", {}).get("name", {}) if f else {}) or hp
+        lines.append({"key": key, "suffix": s, "title": title, "side": "father" if s[0] == "M" else "mother",
+                      "follows": "father" if step == 0 else "mother", "color": color,
+                      "surname": str((hp or {}).get("surname") or "") if step == 0 else "",
                       "parent": node_info(g, parent) if parent else None, "chain": chain,
                       "terminal": _haplo(g, "y" if step == 0 else "mt", carriers, root) if chain or parent else None})
+
+    for t in product("MF", repeat=gens):
+        s = "".join(t)
+        title = line_title(s) if s[-1] == "M" else line_title(s)[:-len("line")] + "paternal line"
+        add_line(s, 0, LEGACY_KEYS.get(s, s) if gens == 2 else s, title, line_color(s))
+    add_line("F" * (gens + 1), 1, MATERNAL, "Mother's direct maternal line", MATERNAL_COLOR)
     return {"root": node_info(g, root), "gens": gens, "ancestors": ancestors, "lines": lines, "choices": choices}
 
 
