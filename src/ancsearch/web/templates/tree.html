@@ -11,6 +11,8 @@
   </select></label>
   <label class="small"><input type="checkbox" id="names"> all names</label>
   <button id="fit">Recent generations</button><button id="all">Whole tree</button>
+  <button id="resetb" title="Undo every branch you opened or closed">Reset branches</button>
+  <span class="small muted">＋ on a dot loads 3 more generations of that branch · − closes it</span>
   <a class="small" href="{{ url_for('pedigree', address=focus, view='cards') }}">card pedigree</a>
   <span id="using" class="small muted"></span>
 </div>
@@ -34,9 +36,9 @@ const svg = document.getElementById('tree'), card = document.getElementById('car
 const gEdges = document.getElementById('edges'), gDots = document.getElementById('dots'), gTrunk = document.getElementById('trunk');
 const NS = 'http://www.w3.org/2000/svg', rankSel = document.getElementById('rank'), namesBox = document.getElementById('names');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const R = { root: 20, core: 13, head: 13, line: 9, end: 13, side: 7, 'side-end': 9, branch: 3.5, notable: 11 };
-const LABELLED = new Set(['root', 'core', 'head', 'end', 'side-end', 'notable']);
-const WHITE = '#ecebe6', GRAY = '#9a9a95';
+const R = { root: 20, core: 13, head: 13, line: 9, end: 13, side: 7, 'side-end': 9, branch: 3.5, notable: 11, extra: 8 };
+const LABELLED = new Set(['root', 'core', 'head', 'end', 'side-end', 'notable', 'extra']);
+const WHITE = '#ecebe6', GRAY = '#9a9a95', OPEN = '#c9c7bf';
 let view = { x: 0, y: 0, w: 1000, h: 600 }, data = null, byId = {};
 
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
@@ -48,7 +50,7 @@ function applyView() {
 }
 // Labels keep one size on screen whatever the zoom; where two would overlap, the more important one wins
 // (the root, then the generations below the line heads, the heads, the earliest of each line, notable people...).
-const PRIO = { root: 0, core: 1, head: 2, end: 3, notable: 4, 'side-end': 5, line: 7, side: 8, branch: 9 };
+const PRIO = { root: 0, core: 1, head: 2, end: 3, notable: 4, 'side-end': 5, extra: 6, line: 7, side: 8, branch: 9 };
 let labelled = [];
 function relabel() {
   if (!data) return;
@@ -132,6 +134,8 @@ function drawEdges() {
     } else if (n.kind === 'line' || n.kind === 'end') {
       el('path', { d: curve(d.x, Y(d), n.x, Y(n)), class: 'strand' + (n.gap ? ' gap' : ''), stroke: n.color,
         'stroke-width': strandWidth(n) }, gEdges);
+    } else if (n.kind === 'extra') {
+      el('path', { d: curve(d.x, Y(d), n.x, Y(n)), class: 'twig open' }, gEdges);
     } else if (n.kind === 'side' || n.kind === 'side-end') {
       el('path', { d: curve(d.x, Y(d), n.x, Y(n)), class: 'strand side', stroke: n.color }, gEdges);
     } else {
@@ -148,7 +152,7 @@ function drawEdges() {
 function dot(n) {
   const g = el('g', { class: `dot k-${n.kind} st-${n.status}${n.note ? ' ph' : ''}${LABELLED.has(n.kind) || (n.image && n.image.own) ? ' lab' : ''}`,
     transform: `translate(${n.x} ${Y(n)})`, 'data-id': n.id }, gDots);
-  const c = n.kind === 'root' || n.kind === 'core' ? WHITE : n.kind === 'branch' || n.kind === 'notable' ? GRAY : n.color;
+  const c = n.kind === 'root' || n.kind === 'core' ? WHITE : n.kind === 'extra' ? OPEN : n.kind === 'branch' || n.kind === 'notable' ? GRAY : n.color;
   g.style.setProperty('--c', c);
   const r = R[n.kind] || 8;
   if (n.kind === 'branch') { el('circle', { r, class: 'plain' }, g); return; }
@@ -163,6 +167,7 @@ function dot(n) {
     el('use', { href: `#sil-${n.sex === 'F' ? 'F' : n.sex === 'M' ? 'M' : 'U'}`, x: -r * k, y: -r * k + r * 0.06, width: 2 * r * k, height: 2 * r * k, class: 'sil' }, g);
   }
   el('circle', { r, class: 'ring' }, g);
+  toggle(n, g, r);
   const t = el('text', { x: r + 6, y: -1, class: 'tl' }, g);
   t.textContent = n.name.length > 34 ? n.name.slice(0, 33) + '…' : n.name;
   const t2 = el('text', { x: r + 6, y: 11, class: 'tl2' }, g);
@@ -170,6 +175,18 @@ function dot(n) {
   n._g = g; n._t = t; n._t2 = t2; n._lab = LABELLED.has(n.kind) || !!(n.image && n.image.own);
   n._full = t.textContent; n._full2 = t2.textContent;
   n._w = Math.max(t.textContent.length * 6.9, t2.textContent.length * 5.4) + 4;     // on-screen width at the label size
+}
+// ＋ loads the next generations above a person (or reopens a closed branch); − closes everything above them
+function toggle(n, g, r) {
+  const plus = n.closed || n.more > 0, minus = !plus && n.kind !== 'root' && (n.up || []).length > 0;
+  if (!plus && !minus) return;
+  // always shown at the tips of the drawn tree and on closed branches; elsewhere on hover, to keep the lines clean
+  const tip = n.closed || (plus && !(n.up || []).length && n.kind !== 'branch');
+  const b = el('g', { class: `tog ${plus ? 'plus' : 'minus'}${tip ? ' tip' : ''}`, transform: `translate(0 ${-r - 8})`, 'data-tog': n.id }, g);
+  el('circle', { r: 6.5 }, b);
+  el('path', { d: plus ? 'M-3.5 0H3.5M0 -3.5V3.5' : 'M-3.5 0H3.5' }, b);
+  el('title', {}, b).textContent = n.closed ? `Show the ${n.hidden} ancestor${n.hidden === 1 ? '' : 's'} closed above ${n.name}`
+    : plus ? `Load 3 more generations above ${n.name}` : `Close the branch above ${n.name}`;
 }
 function draw() {
   byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
@@ -233,18 +250,33 @@ gDots.addEventListener('mouseover', e => {
 });
 gDots.addEventListener('mouseout', e => { if (e.target.closest('.dot')) card.hidden = true; });
 gDots.addEventListener('click', e => {
+  const tg = e.target.closest('.tog');
+  if (tg && !moved) {
+    const id = tg.dataset.tog, n = byId[id];
+    if (n.closed) delete branches.closed[id];
+    else if (n.more > 0) { branches.open[id] = (branches.open[id] || 0) + 3; delete branches.closed[id]; }
+    else branches.closed[id] = 1;
+    saveBranches(); load(false, id); return;
+  }
   const g = e.target.closest('.dot'); if (!g || moved) return;
   window.location = '/p/' + encodeURIComponent(g.dataset.id);
 });
 
 // ---- data
 const USE_KEY = 'ancsearch.use.' + ROOT, RANK_KEY = 'ancsearch.tree.rank', NAMES_KEY = 'ancsearch.tree.names';
+const BR_KEY = 'ancsearch.tree.branches.' + ROOT;
+let branches = (() => { try { const b = JSON.parse(localStorage.getItem(BR_KEY)); if (b && b.open && b.closed) return b; } catch (e) {} return { open: {}, closed: {} }; })();
+const saveBranches = () => localStorage.setItem(BR_KEY, JSON.stringify(branches));
 rankSel.value = localStorage.getItem(RANK_KEY) ?? rankSel.value;
 namesBox.checked = localStorage.getItem(NAMES_KEY) === '1';
-function load(refit) {
-  fetch(`{{ url_for('api_tree') }}?root=${encodeURIComponent(ROOT)}&rank=${rankSel.value}&use=${encodeURIComponent(localStorage.getItem(USE_KEY) || '')}`)
+function load(refit, anchor) {
+  const before = anchor && byId[anchor] ? { x: byId[anchor].x, y: Y(byId[anchor]) } : null;
+  const open = Object.entries(branches.open).map(([a, k]) => `${a}:${k}`).join(','), closed = Object.keys(branches.closed).join(',');
+  fetch(`{{ url_for('api_tree') }}?root=${encodeURIComponent(ROOT)}&rank=${rankSel.value}&use=${encodeURIComponent(localStorage.getItem(USE_KEY) || '')}`
+        + `&open=${encodeURIComponent(open)}&closed=${encodeURIComponent(closed)}`)
     .then(r => r.json()).then(d => {
       data = d; draw();
+      if (before && byId[anchor]) { view.x += byId[anchor].x - before.x; view.y += Y(byId[anchor]) - before.y; applyView(); }
       const active = (d.choices || []).filter(c => c.active);
       document.getElementById('using').innerHTML = active.map(c => `following ${esc(c.alternate.name)} as ${esc(c.role)} of ${esc(c.child.name)}`).join(' · ');
       if (refit) { if (location.hash === '#whole') fitTo(data.nodes); else fitRecent(); }
@@ -254,6 +286,7 @@ rankSel.onchange = () => { localStorage.setItem(RANK_KEY, rankSel.value); load(f
 namesBox.onchange = () => { localStorage.setItem(NAMES_KEY, namesBox.checked ? '1' : '0'); draw(); };
 document.getElementById('fit').onclick = fitRecent;
 document.getElementById('all').onclick = () => fitTo(data.nodes);
+document.getElementById('resetb').onclick = () => { branches = { open: {}, closed: {} }; saveBranches(); load(false); };
 load(true);
 })();
 </script>

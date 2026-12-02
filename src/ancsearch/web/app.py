@@ -12,7 +12,7 @@ from ..profiles import ProfileError, Store, blank, coords_error, dump
 from ..sources import Catalog
 from ..research import Ledger
 from ..tree import build, generation_layout
-from . import familytree, pages, views
+from . import familytree, views
 
 
 # Satellite imagery for the burial editor.  Tiles are fetched by the browser only after the user opts in on that page;
@@ -34,15 +34,8 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
         sig = store.signature()
         if cache.get("sig") != sig:
             cache.clear()
-            cache.update(sig=sig, g=build(store), ctx={})
+            cache.update(sig=sig, g=build(store))
         return cache["g"]
-
-    def page_context(root: str):
-        g = graph()
-        ctxs = cache["ctx"]
-        if root not in ctxs:
-            ctxs[root] = pages.Context(g, root)
-        return ctxs[root]
 
     @app.context_processor
     def _ctx():
@@ -63,44 +56,35 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
 
     @app.route("/tree/<address>")
     def pedigree(address):
-        """The Tree tab: the paged family view rooted at ``address`` (``?path=`` and ``?d=`` pick the page).
-        ``?view=lines`` gives the ancestor lines drawn as one tree; ``?view=cards`` the older card pedigree."""
+        """The Tree tab: ancestor lines drawn as a tree rooted at ``address``; any branch can be opened a chunk
+        of generations at a time or closed.  ``?view=cards`` gives the older card pedigree (one card per ancestor,
+        folding)."""
         g = graph()
         if address == "0" and "0" not in g.nodes:
             return render_template("empty.html")
         a = _focus(address, g)
-        mode = request.args.get("view")
-        if mode == "cards":
+        if request.args.get("view") == "cards":
             return render_template("pedigree.html", focus=a, tree=views.ancestor_tree(g, a), nodes=g.nodes, view="tree",
                                    open=max(1, min(8, request.args.get("gens", 3, type=int))))
-        if mode == "lines":
-            return render_template("tree.html", focus=a, root=a, view="tree", ranks=familytree.RANK_LABEL)
-        return render_template("pages.html", focus=a, root=a, view="tree")
-
-    @app.route("/api/page")
-    def api_page():
-        """One page of the paged family view (see ``web/pages.py``); without ``path`` the first page."""
-        g = graph()
-        root = store.resolve(request.args.get("root", "0"))
-        if root not in g.nodes:
-            abort(404)
-        ctx = page_context(root)
-        path = request.args.get("path")
-        if path is None:
-            path = pages.default_path(ctx)
-        try:
-            return jsonify(pages.page(ctx, path, request.args.get("d", type=int)))
-        except KeyError:
-            return jsonify({"error": f"no ancestor at {path!r}"}), 404
+        return render_template("tree.html", focus=a, root=a, view="tree", ranks=familytree.RANK_LABEL)
 
     @app.route("/api/tree")
     def api_tree():
+        """The tree laid out.  ``open=<addr>:<gens>,...`` loads every ancestor of those people that many
+        generations up; ``closed=<addr>,...`` takes off everything above them."""
         g = graph()
         root = store.resolve(request.args.get("root", "0"))
         if root not in g.nodes:
             abort(404)
+        opened: dict[str, int] = {}
+        for part in (request.args.get("open") or "").split(","):
+            addr, _, n = part.partition(":")
+            if addr.strip():
+                opened[addr.strip()] = int(n) if n.strip().isdigit() else 3
+        closed = {x.strip() for x in (request.args.get("closed") or "").split(",") if x.strip()}
         return jsonify(familytree.family_tree(g, root, _use(), gens=max(1, min(5, request.args.get("gens", 4, type=int))),
-                                              rank=max(0, min(4, request.args.get("rank", 2, type=int)))))
+                                              rank=max(0, min(4, request.args.get("rank", 2, type=int))),
+                                              opened=opened, closed=closed))
 
     MEDIA_TYPES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
 

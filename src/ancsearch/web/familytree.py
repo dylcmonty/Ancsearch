@@ -29,7 +29,7 @@ from . import views
 GY = 52            # pixels per generation
 SEP = 12           # minimum gap between neighbouring dots (pixels)
 RADIUS = {"root": 20, "core": 13, "head": 13, "line": 9, "end": 13, "side": 7, "side-end": 9,
-          "branch": 3.5, "notable": 11}
+          "branch": 3.5, "notable": 11, "extra": 8}
 
 # Title words, most prominent first.  A title counts when it is followed by "of" ("Edward I King of England",
 # "Henry Count of Portugal"), so given names such as Earl or Duke are not mistaken for titles.  Titles listed in
@@ -126,9 +126,14 @@ def _gap_gens(label: str) -> int:
 
 
 def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, gens: int = 4, rank: int = 2,
-                side_min: int = 3, limit: int = 900, sides: bool = False) -> dict:
+                side_min: int = 3, limit: int = 900, sides: bool = False, opened: dict[str, int] | None = None,
+                closed: set[str] | None = None) -> dict:
     """Nodes and edges of the Tree view, laid out.  ``rank`` (0-4) chooses how far down the titles the gray
-    branches reach (0 = no branches); ``limit`` caps how many branch dots are added."""
+    branches reach (0 = no branches); ``limit`` caps how many branch dots are added.
+
+    ``opened`` maps a drawn person to a number of generations: all their ancestors that far up are added (kind
+    ``extra``), so a branch can be loaded a chunk at a time.  ``closed`` people have everything above them taken
+    off.  Every node reports ``more`` (parents in the tree but not drawn) and ``hidden`` (people a close removed)."""
     data = views.lineage(g, root, use, gens)
     gens = data["gens"]
     images = Images(g)
@@ -241,6 +246,44 @@ def family_tree(g: Graph, root: str = "0", use: dict[str, str] | None = None, ge
                 add(x, "notable" if 0 < nr <= rank else "branch", nodes[below]["level"] + 1, below, side=side)
                 added += 1
 
+    # branches the user opened: all ancestors of the person, ``opened[a]`` generations up (a chunk at a time)
+    pending = dict(opened or {})
+    while pending:
+        ready = [a for a in pending if a in nodes]
+        if not ready:
+            break
+        for a in ready:
+            frontier = [a]
+            for _ in range(max(1, min(8, int(pending.pop(a) or 3)))):
+                nxt = []
+                for x in frontier:
+                    f, m = views.parents_using(g, x, use)
+                    for p, role in ((f, "father"), (m, "mother")):
+                        if p and add(p, "extra", nodes[x]["level"] + 1, x, side=nodes[x]["side"] or role):
+                            nxt.append(p)
+                frontier = nxt
+
+    # closed branches: take off everything above the person
+    shut = {a for a in (closed or ()) if a in nodes and a != root}
+    hidden: dict[str, int] = {}
+    for a in sorted(shut, key=lambda a: nodes[a]["level"] if a in nodes else 0):
+        if a not in nodes:
+            continue                                   # inside a branch closed further down
+        gone, stack = [], list(nodes[a]["up"])
+        while stack:
+            x = stack.pop()
+            if x in nodes:
+                gone.append(x)
+                stack.extend(nodes[x]["up"])
+        for x in gone:
+            del nodes[x]
+        nodes[a]["up"], nodes[a]["main"] = [], None
+        hidden[a] = len(gone)
+    for a, n in nodes.items():
+        n["more"] = sum(1 for p in views.parents_using(g, a, use) if p and p in g.nodes and p not in nodes)
+        n["closed"] = a in hidden
+        n["hidden"] = hidden.get(a, 0)
+
     # order each node's parents: the line itself in the middle, extras on the outer side of the tree
     for n in nodes.values():
         if n["main"] and len(n["up"]) > 1:
@@ -265,7 +308,7 @@ def _half_width(n: dict) -> tuple[float, float]:
     """Space a dot needs to its left and right; permanent labels sit to the right."""
     r = RADIUS.get(n["kind"], 8)
     right = r
-    if n["kind"] in ("root", "core", "head", "end", "side-end", "notable") or (n["image"] and n["image"]["own"]):
+    if n["kind"] in ("root", "core", "head", "end", "side-end", "notable", "extra") or (n["image"] and n["image"]["own"]):
         right += 8 + min(13, len(n["name"])) * 6.5      # room for the start of the name; the page hides labels that collide
     return r, right
 
