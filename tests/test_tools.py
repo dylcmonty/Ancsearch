@@ -62,11 +62,13 @@ def test_web_smoke(imported):
     assert r.status_code == 302 and store.exists("0-MMM")
     assert c.get("/search?q=Ruth").status_code == 200
     home = c.get("/").get_data(as_text=True)
-    assert 'id="tree"' in home and ">Tree</a>" in home and "Pedigree" not in home   # the Tree view is the home page
-    t = c.get("/api/tree").get_json()
+    assert 'id="ctree"' in home and ">Tree</a>" in home and "Pedigree" not in home   # the card tree is the home page
+    t = c.get("/api/tree").get_json()                                                 # the coloured-lines drawing stays
     assert t["nodes"][0]["id"] == "0" and {n["id"] for n in t["nodes"]} >= {"0-M", "0-F", "0-MM", "0-MF"}
-    ped = c.get("/tree/0-M?view=cards&gens=5").get_data(as_text=True)
-    assert "/tree/0-MM" in ped and "vtoggle" in ped              # vertical tree, ancestors fold per person
+    assert 'id="tree"' in c.get("/tree/0?view=lines").get_data(as_text=True)
+    chunk = c.get("/api/ancestors?ids=0-M&gens=1").get_json()["people"]               # one chunk of generations
+    assert set(chunk) == {"0-M", "0-MM", "0-MF"} and chunk["0-M"]["f"] == "0-MM"
+    assert chunk["0-MM"]["f"] == "0-MMM" and "0-MMM" not in chunk                     # the branch goes on: next chunk
     assert c.get("/family/0-M").status_code == 302               # family view retired: goes to the person page
     assert c.get("/network").status_code == 200
     ppl = c.get("/people").get_data(as_text=True)

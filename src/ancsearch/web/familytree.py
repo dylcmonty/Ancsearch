@@ -370,3 +370,50 @@ def _layout(nodes: dict[str, dict], root: str, gens: int = 4) -> None:
         n = nodes[a]
         n["x"], n["y"] = round(x, 1), round(level_y(n["level"], gens), 1)
         stack.extend((k, x + off[k]) for k in n["up"])
+
+
+def _living(p) -> bool:
+    if p.living in (True, False):
+        return p.living
+    v = p.data.get("vitals") or {}
+    if (v.get("death") or {}).get("date") or (v.get("burial") or {}).get("date"):
+        return False
+    m = re.search(r"\b(1[89]\d\d|20\d\d)\b", str((v.get("birth") or {}).get("date") or ""))
+    return bool(m) and int(m.group(1)) >= 1926
+
+
+def card_people(g: Graph, roots: list[str], use: dict[str, str] | None = None, gens: int = 4) -> dict:
+    """People for the card tree (the Tree tab): each of ``roots`` and their ancestors ``gens`` generations up.
+    Each person names their father and mother (``f``, ``m``) even at the top generation, whose parents are not
+    included, so the page knows a branch goes on and can ask for the next chunk.  A ``research.descends_from``
+    anchor stands in for an unrecorded father and is marked ``gap``."""
+    images = Images(g)
+    out: dict[str, dict] = {}
+    frontier = [r for r in roots if r in g.nodes]
+    for depth in range(gens + 1):
+        nxt = []
+        for a in frontier:
+            if a in out:
+                continue
+            p = g.nodes[a]
+            f, m = views.parents_using(g, a, use)
+            gap = ""
+            if not f:
+                anc = views._anchor(g, a)
+                if anc:
+                    f, gap = anc[0], str(anc[1].get("gap") or "research gap")
+            f = f if f and f in g.nodes else None
+            m = m if m and m in g.nodes else None
+            img = images.image(a)
+            info = views.node_info(g, a)
+            living = _living(p)
+            by = (info["years"].split("–")[0] or "").strip("?") if info["years"] else ""
+            out[a] = {**info, "f": f, "m": m, "gap": gap, "living": living,
+                      "life": (f"{by} – Living" if by else "Living") if living else (info["years"] or ""),
+                      "photo": img["src"] if img and img["kind"] == "portrait" else "",
+                      "arms": img["src"] if img and img["kind"] == "arms" else "",
+                      "arms_from": (img or {}).get("from", "") if img and img["kind"] == "arms" else ""}
+            if depth < gens:
+                nxt += [x for x in (f, m) if x]
+        frontier = nxt
+    return {"people": out}

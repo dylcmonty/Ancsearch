@@ -5,289 +5,245 @@
 {% block body %}
 <div class="treebar">
   {{ viewtabs(view, focus) }}
-  <label class="small">Gray branches to <select id="rank">
-    <option value="0">none</option>
-    {% for r, label in ranks.items() %}<option value="{{ r }}"{{ ' selected' if r == 2 }}>{{ label }}</option>{% endfor %}
-  </select></label>
-  <label class="small"><input type="checkbox" id="names"> all names</label>
-  <button id="fit">Recent generations</button><button id="all">Whole tree</button>
-  <button id="resetb" title="Undo every branch you opened or closed">Reset branches</button>
-  <span class="small muted">＋ on a dot loads 3 more generations of that branch · − closes it</span>
-  <a class="small" href="{{ url_for('pedigree', address=focus, view='cards') }}">card pedigree</a>
-  <span id="using" class="small muted"></span>
+  <span class="barset">
+    {% if root != '0' %}<a href="{{ url_for('pedigree', address='0') }}">&#8962; Home person</a>{% endif %}
+    <button id="ct-more" title="Open one more generation on every branch now showing">One more generation</button>
+    <button id="ct-reset" title="Back to four generations">Reset</button>
+    <button id="ct-fit">Fit to screen</button>
+  </span>
+  <span class="small muted">&#8963; above a person opens two generations of their parents · &#8964; closes them · click a person for more</span>
+  <a class="small" href="{{ url_for('pedigree', address=focus, view='lines') }}">coloured-lines drawing</a>
 </div>
-<div class="treewrap">
-  <svg id="tree" xmlns="http://www.w3.org/2000/svg" aria-label="Family tree: drag to pan, scroll to zoom, click a dot to open the profile">
-    <defs>
-      <symbol id="sil-M" viewBox="0 0 24 24"><circle cx="12" cy="8.3" r="4.5"/><path d="M3.6 23c0-5.3 3.8-8.6 8.4-8.6s8.4 3.3 8.4 8.6z"/></symbol>
-      <symbol id="sil-F" viewBox="0 0 24 24"><path d="M12 2.8c-3.1 0-5.2 2.4-5.2 5.6 0 2.4-.6 4.2-1.8 5.6 1.3.6 2.8.8 4.3.5C6.8 15.7 4 18.3 3.6 23h16.8c-.4-4.7-3.2-7.3-5.7-8.5 1.5.3 3 .1 4.3-.5-1.2-1.4-1.8-3.2-1.8-5.6 0-3.2-2.1-5.6-5.2-5.6z"/></symbol>
-      <symbol id="sil-U" viewBox="0 0 24 24"><circle cx="12" cy="8.3" r="4.5"/><path d="M4 23c0-5 3.6-8.4 8-8.4s8 3.4 8 8.4z"/></symbol>
-      <clipPath id="disc" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-    </defs>
-    <g id="trunk"></g><g id="edges"></g><g id="dots"></g>
-  </svg>
-  <aside id="treelegend"></aside>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ct-sil-M" viewBox="0 0 24 24"><circle cx="12" cy="8.3" r="4.5"/><path d="M3.6 23c0-5.3 3.8-8.6 8.4-8.6s8.4 3.3 8.4 8.6z"/></symbol>
+  <symbol id="ct-sil-F" viewBox="0 0 24 24"><path d="M12 2.8c-3.1 0-5.2 2.4-5.2 5.6 0 2.4-.6 4.2-1.8 5.6 1.3.6 2.8.8 4.3.5C6.8 15.7 4 18.3 3.6 23h16.8c-.4-4.7-3.2-7.3-5.7-8.5 1.5.3 3 .1 4.3-.5-1.2-1.4-1.8-3.2-1.8-5.6 0-3.2-2.1-5.6-5.2-5.6z"/></symbol>
+  <symbol id="ct-sil-U" viewBox="0 0 24 24"><circle cx="12" cy="8.3" r="4.5"/><path d="M4 23c0-5 3.6-8.4 8-8.4s8 3.4 8 8.4z"/></symbol>
+</svg>
+<div id="ctree" class="ctree" aria-label="Family tree: drag to move, scroll to zoom, click a person for more">
+  <div id="ct-world" class="ct-world"><svg id="ct-links" class="ct-links"></svg><div id="ct-cards"></div></div>
+  <div class="ct-zoom"><button id="ct-in" aria-label="Zoom in">+</button><button id="ct-out" aria-label="Zoom out">&minus;</button></div>
 </div>
-<div id="card" class="hovercard" hidden></div>
+<div id="ct-menu" class="ct-menu" hidden></div>
 <script>
 (() => {
-const ROOT = {{ root|tojson }}, MEDIA = {{ url_for('media', name='')|tojson }};
-const svg = document.getElementById('tree'), card = document.getElementById('card'), legend = document.getElementById('treelegend');
-const gEdges = document.getElementById('edges'), gDots = document.getElementById('dots'), gTrunk = document.getElementById('trunk');
-const NS = 'http://www.w3.org/2000/svg', rankSel = document.getElementById('rank'), namesBox = document.getElementById('names');
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const R = { root: 20, core: 13, head: 13, line: 9, end: 13, side: 7, 'side-end': 9, branch: 3.5, notable: 11, extra: 8 };
-const LABELLED = new Set(['root', 'core', 'head', 'end', 'side-end', 'notable', 'extra']);
-const WHITE = '#ecebe6', GRAY = '#9a9a95', OPEN = '#c9c7bf';
-let view = { x: 0, y: 0, w: 1000, h: 600 }, data = null, byId = {};
+const ROOT = {{ root|tojson }}, MEDIA = {{ url_for('media', name='')|tojson }}, API = {{ url_for('api_ancestors')|tojson }};
+const SEARCH = {{ url_for('search')|tojson }}, LINEAGE = {{ url_for('network')|tojson }};
+const enc = encodeURIComponent, PROFILE = id => '/p/' + enc(id), TREE = id => '/tree/' + enc(id), ADD = (id, rel) => `/p/${enc(id)}/add/${rel}`;
+const W = 132, H = 164, PAIR = 16, GAP = 30, ROW = H + 74, BAR = 46;   // card, gap in a couple, gap between branches, row height
+const box = document.getElementById('ctree'), world = document.getElementById('ct-world'), links = document.getElementById('ct-links'),
+      cards = document.getElementById('ct-cards'), menu = document.getElementById('ct-menu');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const media = src => MEDIA + src.split('/').map(enc).join('/');
+const people = {}, asked = new Set(), KEY = 'ancsearch.ctree.' + ROOT, USE = localStorage.getItem('ancsearch.use.' + ROOT) || '';
+let open = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')), placed = [], byKey = {}, view = { x: 0, y: 0, k: 1 };
+const save = () => localStorage.setItem(KEY, JSON.stringify([...open]));
+const parentsOf = id => people[id] ? [people[id].f, people[id].m].filter(Boolean) : [];
 
-const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
-const Y = n => -n.y;                                   // the root sits at the bottom; ancestors grow upward
-
-function applyView() {
-  svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
-  clearTimeout(applyView.t); applyView.t = setTimeout(relabel, 40);
+// ---- data, a chunk of generations at a time
+function load(ids, gens = 4) {
+  return fetch(`${API}?ids=${enc(ids.join(','))}&gens=${gens}&use=${enc(USE)}`).then(r => r.json()).then(d => Object.assign(people, d.people));
 }
-// Labels keep one size on screen whatever the zoom; where two would overlap, the more important one wins
-// (the root, then the generations below the line heads, the heads, the earliest of each line, notable people...).
-const PRIO = { root: 0, core: 1, head: 2, end: 3, notable: 4, 'side-end': 5, extra: 6, line: 7, side: 8, branch: 9 };
-let labelled = [];
-function relabel() {
-  if (!data) return;
-  const u = view.w / svg.clientWidth, W = svg.clientWidth, H = svg.clientHeight, taken = [];
-  svg.style.setProperty('--u', u);
-  // dots on screen are obstacles too: a label is cut short (…) before the next dot, or hidden if too little is left
-  const dots = [];
-  for (const n of data.nodes) {
-    const r = (R[n.kind] || 8) / u, sx = (n.x - view.x) / u, sy = (Y(n) - view.y) / u;
-    if (sx > -40 && sx < W + 40 && sy > -40 && sy < H + 40) dots.push({ x: sx - r, y: sy - r, w: 2 * r, h: 2 * r, id: n.id });
-  }
-  for (const n of labelled) {
-    const g = n._g, r = R[n.kind] || 8;
-    n._t.setAttribute('x', r + 5 * u); n._t.setAttribute('y', -1 * u);
-    n._t2.setAttribute('x', r + 5 * u); n._t2.setAttribute('y', 11 * u);
-    const sx = (n.x - view.x) / u + r / u + 5, sy = (Y(n) - view.y) / u - 10;
-    let off = !(namesBox.checked || n._lab) || sx > W || sy > H || sy + 24 < 0;
-    let room = n._w;
-    if (!off) {
-      for (const t of taken.concat(dots)) {
-        if (t.id === n.id || t.y >= sy + 24 || t.y + t.h <= sy || t.x + t.w <= sx - 2) continue;
-        if (t.x <= sx) { off = true; break; }              // something already sits where the label starts
-        room = Math.min(room, t.x - sx - 4);
-      }
-      if (room < 46) off = true;
-    }
-    if (sx + Math.max(room, 0) < 0) off = true;
-    g.classList.toggle('nl', off);
-    if (off) continue;
-    const cut = (txt, cw) => { const k = Math.floor(room / cw); return txt.length <= k ? txt : txt.slice(0, Math.max(1, k - 1)) + '…'; };
-    n._t.textContent = cut(n._full, 6.9); n._t2.textContent = cut(n._full2, 5.4);
-    taken.push({ x: sx, y: sy, w: Math.min(room, n._w), h: 24 });
+async function ensure(ids) {                       // the parents of these people are loaded
+  const missing = ids.filter(a => parentsOf(a).some(x => !people[x]));
+  if (missing.length) await load(missing);
+}
+async function openUp(ids, gens) {                 // show `gens` generations above these people
+  for (let i = 0; i < gens && ids.length; i++) {
+    await ensure(ids);
+    const next = [];
+    for (const a of ids) if (parentsOf(a).length) { open.add(a); next.push(...parentsOf(a)); }
+    ids = next;
   }
 }
-function fitTo(ns, pad = 60) {
-  if (!ns.length) return;
-  const x0 = Math.min(...ns.map(n => n.x)) - pad, x1 = Math.max(...ns.map(n => n.x)) + pad + 160;
-  const y0 = Math.min(...ns.map(Y)) - pad, y1 = Math.max(...ns.map(Y)) + pad + 40;
-  const ar = svg.clientWidth / svg.clientHeight;
-  let w = x1 - x0, h = y1 - y0;
-  if (w / h < ar) w = h * ar; else h = w / ar;
-  view = { x: (x0 + x1) / 2 - w / 2, y: y1 - h, w, h };      // keep the root at the bottom edge
-  applyView();
+function prefetch() {                              // quietly load the next chunk above every branch tip
+  const want = placed.filter(n => n.p && !asked.has(n.id) &&
+    parentsOf(n.id).some(x => !people[x] || parentsOf(x).some(y => !people[y]))).map(n => n.id);
+  if (!want.length) return;
+  want.forEach(a => asked.add(a));
+  load([...new Set(want)]).then(() => { if (placed.some(n => n.loading)) render(); });
 }
-const fitRecent = () => fitTo(data.nodes.filter(n => n.level <= data.gens + 4 && n.kind !== 'branch'));
-function zoom(f, cx, cy) {
-  const r = svg.getBoundingClientRect(), wx = view.x + (cx - r.left) / r.width * view.w, wy = view.y + (cy - r.top) / r.height * view.h;
-  const w = Math.max(120, Math.min(60000, view.w * f)), k = w / view.w;
-  view = { x: wx - (wx - view.x) * k, y: wy - (wy - view.y) * k, w, h: view.h * k };
-  applyView();
+
+// ---- the tree: each person with father (left) and mother (right) above, when open
+function build(id, depth, key, seen, gap) {
+  const p = people[id], n = { id, p, depth, key, gap };
+  if (!p) return Object.assign(n, { loading: true });
+  if (!open.has(id) || !(p.f || p.m)) return n;
+  const s = new Set(seen).add(id);
+  const up = (pid, role, k) => !pid ? { ph: role, child: id, depth: depth + 1, key: key + k }
+    : s.has(pid) ? { ph: 'loop', depth: depth + 1, key: key + k }
+    : build(pid, depth + 1, key + k, s, role === 'father' ? p.gap : '');
+  n.f = up(p.f, 'father', 'M'); n.m = up(p.m, 'mother', 'F');
+  return n;
 }
-svg.addEventListener('wheel', e => { e.preventDefault(); card.hidden = true; zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
-let drag = null, moved = false;
-svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; moved = false; });
-svg.addEventListener('pointermove', e => {
-  if (!drag) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
-  if (!moved) { moved = true; svg.setPointerCapture(e.pointerId); card.hidden = true; }
-  const u = view.w / svg.clientWidth; view.x = drag.vx - dx * u; view.y = drag.vy - dy * u; applyView();
-});
-svg.addEventListener('pointerup', () => drag = null);
-window.addEventListener('resize', () => { view.h = view.w * svg.clientHeight / svg.clientWidth; applyView(); });
+// contour layout: a couple sits as close as the branches above them allow, the child centred below
+function lay(n) {
+  if (!n.f) return [[-W / 2, W / 2]];
+  const a = lay(n.f), b = lay(n.m);
+  let sep = W + PAIR;
+  for (let d = 0; d < Math.min(a.length, b.length); d++) sep = Math.max(sep, a[d][1] - b[d][0] + (d ? GAP : PAIR));
+  n.f.dx = -sep / 2; n.m.dx = sep / 2;
+  const c = [[-W / 2, W / 2]];
+  for (let d = 0; d < Math.max(a.length, b.length); d++)
+    c.push([a[d] ? a[d][0] - sep / 2 : b[d][0] + sep / 2, b[d] ? b[d][1] + sep / 2 : a[d][1] - sep / 2]);
+  return c;
+}
+function place(n, x) {
+  n.x = x; n.top = -n.depth * ROW; placed.push(n); byKey[n.key] = n;
+  if (n.f) { place(n.f, x + n.f.dx); place(n.m, x + n.m.dx); }
+}
 
 // ---- drawing
-const bundleWidth = level => Math.max(2.2, 4.4 - 0.55 * level);    // thick strands at the trunk, thinner up the limbs
-function strandWidth(n) { return n.kind === 'root' || n.kind === 'core' ? 2.6 : Math.max(1.8, 4.2 - 0.07 * (n.level - data.gens)); }
-function curve(x0, y0, x1, y1) { const ym = (y0 + y1) / 2; return `M${x0} ${y0}C${x0} ${ym} ${x1} ${ym} ${x1} ${y1}`; }
-function drawEdges() {
-  gEdges.innerHTML = ''; gTrunk.innerHTML = '';
-  const color = Object.fromEntries(data.lines.map(l => [l.suffix, l.color]));
-  for (const n of data.nodes) {
-    if (!n.down) continue;
-    const d = byId[n.down];
-    if (n.kind === 'core' || n.kind === 'head') {          // one strand per line through this ancestor
-      const sw = bundleWidth(n.level), sd = bundleWidth(d.level);
-      const off = (arr, s, w) => (arr.indexOf(s) - (arr.length - 1) / 2) * w;
-      n.lines.forEach(s => el('path', { d: curve(d.x + off(d.lines, s, sd), Y(d), n.x + off(n.lines, s, sw), Y(n)), class: 'strand',
-        stroke: color[s], 'stroke-width': (sw + sd) / 2 + 0.5 }, gEdges));
-      if (n.kind === 'head') continue;
-    } else if (n.kind === 'line' || n.kind === 'end') {
-      el('path', { d: curve(d.x, Y(d), n.x, Y(n)), class: 'strand' + (n.gap ? ' gap' : ''), stroke: n.color,
-        'stroke-width': strandWidth(n) }, gEdges);
-    } else if (n.kind === 'extra') {
-      el('path', { d: curve(d.x, Y(d), n.x, Y(n)), class: 'twig open' }, gEdges);
-    } else if (n.kind === 'side' || n.kind === 'side-end') {
-      el('path', { d: curve(d.x, Y(d), n.x, Y(n)), class: 'strand side', stroke: n.color }, gEdges);
-    } else {
-      el('path', { d: curve(d.x, Y(d), n.x, Y(n)), class: 'twig' }, gEdges);
-    }
-  }
-  const root = byId[ROOT], sw = bundleWidth(0);           // the trunk below the root flares into roots
-  root.lines.forEach((s, i) => {
-    const o = (i - (root.lines.length - 1) / 2) * sw;
-    el('path', { d: `M${root.x + o} 0C${root.x + o} 40 ${root.x + o * 2.2} 52 ${root.x + o * 3.4} 86`, class: 'strand root',
-      stroke: color[s], 'stroke-width': sw + 0.5 }, gTrunk);
-  });
+function pic(p) {
+  const s = p.sex === 'F' ? 'F' : p.sex === 'M' ? 'M' : 'U';
+  return `<div class="ct-pic sx-${s}">` + (p.photo ? `<img class="photo" src="${media(p.photo)}" alt="">`
+    : `<svg class="sil" viewBox="0 0 24 24"><use href="#ct-sil-${s}"/></svg>`) +
+    (p.arms ? `<img class="ct-arms" src="${media(p.arms)}" alt="" title="Arms${p.arms_from ? ', carried down from ' + esc(p.arms_from) : ''}">` : '') + '</div>';
 }
-function dot(n) {
-  const g = el('g', { class: `dot k-${n.kind} st-${n.status}${n.note ? ' ph' : ''}${LABELLED.has(n.kind) || (n.image && n.image.own) ? ' lab' : ''}`,
-    transform: `translate(${n.x} ${Y(n)})`, 'data-id': n.id }, gDots);
-  const c = n.kind === 'root' || n.kind === 'core' ? WHITE : n.kind === 'extra' ? OPEN : n.kind === 'branch' || n.kind === 'notable' ? GRAY : n.color;
-  g.style.setProperty('--c', c);
-  const r = R[n.kind] || 8;
-  if (n.kind === 'branch') { el('circle', { r, class: 'plain' }, g); return; }
-  el('circle', { r, class: 'disc' }, g);
-  if (n.image) {
-    const k = n.image.kind === 'arms' ? 0.8 : 1;
-    const im = el('image', { href: MEDIA + n.image.src.split('/').map(encodeURIComponent).join('/'), x: -r * k, y: -r * k,
-      width: 2 * r * k, height: 2 * r * k, preserveAspectRatio: n.image.kind === 'arms' ? 'xMidYMid meet' : 'xMidYMid slice' }, g);
-    if (n.image.kind !== 'arms') im.setAttribute('clip-path', 'url(#disc)');
-  } else {
-    const k = 0.74;
-    el('use', { href: `#sil-${n.sex === 'F' ? 'F' : n.sex === 'M' ? 'M' : 'U'}`, x: -r * k, y: -r * k + r * 0.06, width: 2 * r * k, height: 2 * r * k, class: 'sil' }, g);
+const chev = up => `<svg viewBox="0 0 12 12"><path d="${up ? 'M2 8L6 4L10 8' : 'M2 4L6 8L10 4'}"/></svg>`;
+function cardHTML(n) {
+  const pos = `left:${n.x - W / 2}px;top:${n.top}px`;
+  if (n.loading) return `<div class="ct-card ph" style="${pos}">loading…</div>`;
+  if (n.ph === 'loop') return `<div class="ct-card ph" style="${pos}">already shown below (pedigree loop)</div>`;
+  if (n.ph) return `<div class="ct-card ph" style="${pos}"><form method="post" action="${ADD(n.child, n.ph)}">` +
+    `<button title="Add a profile for the ${n.ph}">+</button></form>${n.ph === 'father' ? 'Father' : 'Mother'} not recorded</div>`;
+  const p = n.p;
+  let h = `<div class="ct-card st-${esc(p.status)}${n.depth === 0 ? ' root' : ''}${n.gap ? ' gap' : ''}" style="${pos}" data-key="${esc(n.key)}"` +
+    `${n.gap ? ` title="research gap below: ${esc(n.gap)}"` : ''}>${pic(p)}${p.dna ? '<span class="ct-dna">DNA</span>' : ''}` +
+    `<div class="ct-name">${esc(p.name)}</div><div class="ct-life">${esc(p.life)}</div></div>`;
+  if (p.f || p.m) {
+    const isOpen = !!n.f;
+    h += `<button class="ct-tog${isOpen ? ' on' : ''}" style="left:${n.x}px;top:${n.top - 24}px" data-key="${esc(n.key)}"` +
+      ` title="${isOpen ? 'Close' : 'Open'} the parents of ${esc(p.name)}">${chev(!isOpen)}</button>`;
   }
-  el('circle', { r, class: 'ring' }, g);
-  toggle(n, g, r);
-  const t = el('text', { x: r + 6, y: -1, class: 'tl' }, g);
-  t.textContent = n.name.length > 34 ? n.name.slice(0, 33) + '…' : n.name;
-  const t2 = el('text', { x: r + 6, y: 11, class: 'tl2' }, g);
-  t2.textContent = [n.years, n.kind === 'end' ? 'earliest on this line' : ''].filter(Boolean).join(' · ');
-  n._g = g; n._t = t; n._t2 = t2; n._lab = LABELLED.has(n.kind) || !!(n.image && n.image.own);
-  n._full = t.textContent; n._full2 = t2.textContent;
-  n._w = Math.max(t.textContent.length * 6.9, t2.textContent.length * 5.4) + 4;     // on-screen width at the label size
-}
-// ＋ loads the next generations above a person (or reopens a closed branch); − closes everything above them
-function toggle(n, g, r) {
-  const plus = n.closed || n.more > 0, minus = !plus && n.kind !== 'root' && (n.up || []).length > 0;
-  if (!plus && !minus) return;
-  // always shown at the tips of the drawn tree and on closed branches; elsewhere on hover, to keep the lines clean
-  const tip = n.closed || (plus && !(n.up || []).length && n.kind !== 'branch');
-  const b = el('g', { class: `tog ${plus ? 'plus' : 'minus'}${tip ? ' tip' : ''}`, transform: `translate(0 ${-r - 8})`, 'data-tog': n.id }, g);
-  el('circle', { r: 6.5 }, b);
-  el('path', { d: plus ? 'M-3.5 0H3.5M0 -3.5V3.5' : 'M-3.5 0H3.5' }, b);
-  el('title', {}, b).textContent = n.closed ? `Show the ${n.hidden} ancestor${n.hidden === 1 ? '' : 's'} closed above ${n.name}`
-    : plus ? `Load 3 more generations above ${n.name}` : `Close the branch above ${n.name}`;
+  return h;
 }
 function draw() {
-  byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
-  drawEdges(); gDots.innerHTML = '';
-  // plain gray dots first, so the picture dots sit on top
-  data.nodes.filter(n => n.kind === 'branch').forEach(dot);
-  data.nodes.filter(n => n.kind !== 'branch').forEach(dot);
-  labelled = data.nodes.filter(n => n.kind !== 'branch' || namesBox.checked).sort((a, b) => (PRIO[a.kind] ?? 6) - (PRIO[b.kind] ?? 6) || a.level - b.level);
-  drawLegend(); relabel();
-}
-
-// ---- legend
-function drawLegend() {
-  const side = s => data.lines.filter(l => l.side === s).map(l => `<li data-line="${esc(l.suffix)}" style="--c:${l.color}">
-      <i></i><div><b>${esc(l.follows === 'mother' ? (l.start || 'Maternal line') : (l.surname || l.head || 'not recorded'))}</b> <span class="muted small">${esc(l.title)}</span>
-      <div class="small muted">${l.gens ? `${l.gens} generation${l.gens > 1 ? 's' : ''}${l.gens > 1 ? ' · to ' + esc(l.end) : ''}` : 'no one recorded'}${l.terminal ? ' · ' + esc(l.terminal) : ''}</div></div></li>`).join('');
-  const nb = data.nodes.filter(n => n.kind === 'notable').length, ns = data.nodes.filter(n => n.kind === 'side-end').length;
-  legend.innerHTML = `<h3>Father's side</h3><ol>${side('father')}</ol><h3>Mother's side</h3><ol>${side('mother')}</ol>
-    <h3>Key</h3><ul class="key">
-      ${ns ? `<li><i class="k thin"></i>direct paternal line joining a coloured line (${ns})</li>` : ''}
-      <li><i class="k pale"></i>white-tinted line: its haplogroup is known (Y-DNA for a paternal line, mtDNA for a maternal one)</li>
-      <li><i class="k gray"></i>to a notable ancestor (${nb} shown); gray dots are the people in between</li>
-      <li><i class="k gap"></i>research gap (dashed)</li>
-      <li><span class="kd">⛨</span>coat of arms where recorded, carried down the father's line; otherwise a silhouette</li>
-    </ul><p class="small muted">Hover a dot for the person, click to open the profile. Click a line above to go to it.</p>`;
-}
-legend.addEventListener('click', e => {
-  const li = e.target.closest('li[data-line]'); if (!li) return;
-  const ns = data.nodes.filter(n => n.line === li.dataset.line && n.kind !== 'side' && n.kind !== 'side-end');
-  if (ns.length) fitTo(ns.length > 12 ? ns.slice(0, 12) : ns, 120);
-});
-legend.addEventListener('mouseover', e => { const li = e.target.closest('li[data-line]'); svg.dataset.hl = li ? li.dataset.line : ''; mark(); });
-legend.addEventListener('mouseleave', () => { svg.dataset.hl = ''; mark(); });
-function mark() {
-  const s = svg.dataset.hl;
-  gDots.querySelectorAll('.dot').forEach(d => { const n = byId[d.dataset.id]; d.classList.toggle('dim', !!s && !(n.line === s || (n.lines || []).includes(s))); });
-}
-
-// ---- hover card
-gDots.addEventListener('mouseover', e => {
-  const g = e.target.closest('.dot'); if (!g) return;
-  const n = byId[g.dataset.id], im = n.image;
-  const pic = im ? `<img class="hc-pic ${im.kind}" src="${MEDIA + im.src.split('/').map(encodeURIComponent).join('/')}" alt="">`
-                 : `<span class="av sex-${esc((n.sex || 'u').toLowerCase())}">${esc((n.name || '?').split(/\s+/).filter(Boolean).map(w => w[0]).filter((c, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase())}</span>`;
-  const line = data.lines.find(l => l.suffix === n.line);
-  card.innerHTML = `<div class="hc-top">${pic}<div><div class="hc-name">${esc(n.name)}</div><div class="muted">${esc(n.years)} <code>${esc(n.id)}</code></div></div></div>` +
-    (n.title ? `<div class="hc-row"><b>${esc(n.title)}</b></div>` : '') +
-    (n.birth ? `<div class="hc-row"><b>Born</b> ${esc(n.birth)}</div>` : '') +
-    (n.death ? `<div class="hc-row"><b>Died</b> ${esc(n.death)}</div>` : '') +
-    (line ? `<div class="hc-row"><i class="hc-sw" style="background:${line.color}"></i>${esc([line.follows === 'mother' ? line.start : line.surname, line.title].filter(Boolean).join(' · '))}${n.kind.startsWith('side') ? ' (joins it through a paternal line)' : ''}</div>` : '') +
-    (n.kind === 'branch' || n.kind === 'notable' ? '<div class="hc-row muted">on the way to a notable ancestor</div>' : '') +
-    (im && im.kind === 'arms' ? `<div class="hc-row small">Arms${im.family ? ' of ' + esc(im.family) : ''}${im.from ? ', carried down from ' + esc(im.from) : ''}</div>` : '') +
-    (n.gap ? `<div class="hc-row small"><b>Research gap</b> below: ${esc(n.gap)}</div>` : '') +
-    (n.note ? `<div class="hc-row">${esc(n.note)}</div>` : '') +
-    `<div class="hc-row"><span class="badge ${esc(n.status)}">${esc(n.status)}</span> ${n.dna ? '<span class="badge dna">DNA</span>' : ''}</div>`;
-  card.hidden = false;
-  const r = g.getBoundingClientRect();
-  let x = r.right + 12 + window.scrollX, y = r.top + window.scrollY - 8;
-  if (x + 320 > window.innerWidth + window.scrollX) x = r.left - 330 + window.scrollX;
-  card.style.left = Math.max(8, x) + 'px'; card.style.top = y + 'px';
-});
-gDots.addEventListener('mouseout', e => { if (e.target.closest('.dot')) card.hidden = true; });
-gDots.addEventListener('click', e => {
-  const tg = e.target.closest('.tog');
-  if (tg && !moved) {
-    const id = tg.dataset.tog, n = byId[id];
-    if (n.closed) delete branches.closed[id];
-    else if (n.more > 0) { branches.open[id] = (branches.open[id] || 0) + 3; delete branches.closed[id]; }
-    else branches.closed[id] = 1;
-    saveBranches(); load(false, id); return;
+  let h = '', s = '';
+  for (const n of placed) {
+    h += cardHTML(n);
+    if (!n.f) continue;
+    const y = n.f.top + BAR, xl = n.f.x + W / 2, xr = n.m.x - W / 2;
+    s += `<path class="ct-l${n.f.gap ? ' gap' : ''}" d="M${xl} ${y}H${n.x}"/><path class="ct-l" d="M${n.x} ${y}H${xr}M${n.x} ${y}V${n.top}"/>`;
   }
-  const g = e.target.closest('.dot'); if (!g || moved) return;
-  window.location = '/p/' + encodeURIComponent(g.dataset.id);
-});
-
-// ---- data
-const USE_KEY = 'ancsearch.use.' + ROOT, RANK_KEY = 'ancsearch.tree.rank', NAMES_KEY = 'ancsearch.tree.names';
-const BR_KEY = 'ancsearch.tree.branches.' + ROOT;
-let branches = (() => { try { const b = JSON.parse(localStorage.getItem(BR_KEY)); if (b && b.open && b.closed) return b; } catch (e) {} return { open: {}, closed: {} }; })();
-const saveBranches = () => localStorage.setItem(BR_KEY, JSON.stringify(branches));
-rankSel.value = localStorage.getItem(RANK_KEY) ?? rankSel.value;
-namesBox.checked = localStorage.getItem(NAMES_KEY) === '1';
-function load(refit, anchor) {
-  const before = anchor && byId[anchor] ? { x: byId[anchor].x, y: Y(byId[anchor]) } : null;
-  const open = Object.entries(branches.open).map(([a, k]) => `${a}:${k}`).join(','), closed = Object.keys(branches.closed).join(',');
-  fetch(`{{ url_for('api_tree') }}?root=${encodeURIComponent(ROOT)}&rank=${rankSel.value}&use=${encodeURIComponent(localStorage.getItem(USE_KEY) || '')}`
-        + `&open=${encodeURIComponent(open)}&closed=${encodeURIComponent(closed)}`)
-    .then(r => r.json()).then(d => {
-      data = d; draw();
-      if (before && byId[anchor]) { view.x += byId[anchor].x - before.x; view.y += Y(byId[anchor]) - before.y; applyView(); }
-      const active = (d.choices || []).filter(c => c.active);
-      document.getElementById('using').innerHTML = active.map(c => `following ${esc(c.alternate.name)} as ${esc(c.role)} of ${esc(c.child.name)}`).join(' · ');
-      if (refit) { if (location.hash === '#whole') fitTo(data.nodes); else fitRecent(); }
-    });
+  cards.innerHTML = h; links.innerHTML = s;
 }
-rankSel.onchange = () => { localStorage.setItem(RANK_KEY, rankSel.value); load(false); };
-namesBox.onchange = () => { localStorage.setItem(NAMES_KEY, namesBox.checked ? '1' : '0'); draw(); };
-document.getElementById('fit').onclick = fitRecent;
-document.getElementById('all').onclick = () => fitTo(data.nodes);
-document.getElementById('resetb').onclick = () => { branches = { open: {}, closed: {} }; saveBranches(); load(false); };
-load(true);
+function render(hold) {                            // hold = {key, x, top}: keep that card still on screen
+  placed = []; byKey = {};
+  const root = build(ROOT, 0, 'r', new Set(), '');
+  lay(root); place(root, 0); draw();
+  const n = hold && byKey[hold.key];
+  if (n) { view.x -= (n.x - hold.x) * view.k; view.y -= (n.top - hold.top) * view.k; }
+  apply(); prefetch();
+}
+
+// ---- moving around
+function apply() { world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`; }
+function reveal(key) {                             // slide a branch just opened into view, keeping its person on screen
+  const n = byKey[key]; if (!n || !n.f) return;
+  const sub = placed.filter(m => m.key.startsWith(key)), k = view.k, bw = box.clientWidth, bh = box.clientHeight;
+  const sx0 = view.x + (Math.min(...sub.map(m => m.x)) - W / 2) * k, sx1 = view.x + (Math.max(...sub.map(m => m.x)) + W / 2) * k;
+  const sy0 = view.y + (Math.min(...sub.map(m => m.top)) - 40) * k;
+  const cx0 = view.x + (n.x - W / 2) * k, cx1 = view.x + (n.x + W / 2) * k, cy1 = view.y + (n.top + H) * k;
+  let dy = sy0 < 12 ? Math.min(12 - sy0, bh - 12 - cy1) : 0;
+  let dx = sx0 < 12 ? Math.min(12 - sx0, bw - 12 - cx1) : sx1 > bw - 12 ? Math.max(bw - 12 - sx1, 12 - cx0) : 0;
+  if (!dx && !dy) return;
+  world.classList.add('anim'); view.x += dx; view.y += Math.max(0, dy); apply();
+  setTimeout(() => world.classList.remove('anim'), 320);
+}
+function fit() {
+  if (!placed.length) return;
+  const x0 = Math.min(...placed.map(n => n.x)) - W / 2 - 30, x1 = Math.max(...placed.map(n => n.x)) + W / 2 + 30;
+  const y0 = Math.min(...placed.map(n => n.top)) - 64, y1 = Math.max(...placed.map(n => n.top)) + H + 30;
+  const bw = box.clientWidth, bh = box.clientHeight;
+  view.k = Math.max(0.12, Math.min(1, bw / (x1 - x0), bh / (y1 - y0)));
+  view.x = bw / 2 - (x0 + x1) / 2 * view.k; view.y = bh - 16 - y1 * view.k;   // the start person at the foot
+  apply();
+}
+function zoom(f, cx, cy) {
+  const r = box.getBoundingClientRect(); cx -= r.left; cy -= r.top;
+  const k = Math.max(0.12, Math.min(2, view.k * f)), wx = (cx - view.x) / view.k, wy = (cy - view.y) / view.k;
+  view = { x: cx - wx * k, y: cy - wy * k, k }; apply();
+}
+box.addEventListener('wheel', e => { e.preventDefault(); menu.hidden = true; zoom(e.deltaY > 0 ? 1 / 1.12 : 1.12, e.clientX, e.clientY); }, { passive: false });
+let drag = null, moved = false;
+box.addEventListener('pointerdown', e => {
+  if (e.target.closest('button, a, form, .ct-zoom')) return;
+  drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; moved = false;
+});
+box.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+  if (!moved) { moved = true; box.setPointerCapture(e.pointerId); box.classList.add('dragging'); menu.hidden = true; }
+  view.x = drag.vx + dx; view.y = drag.vy + dy; apply();
+});
+box.addEventListener('pointerup', () => { drag = null; box.classList.remove('dragging'); });
+document.getElementById('ct-in').onclick = () => { const r = box.getBoundingClientRect(); zoom(1.25, r.left + r.width / 2, r.top + r.height / 2); };
+document.getElementById('ct-out').onclick = () => { const r = box.getBoundingClientRect(); zoom(0.8, r.left + r.width / 2, r.top + r.height / 2); };
+document.getElementById('ct-fit').onclick = fit;
+
+// ---- opening and closing branches
+async function toggle(key, gens = 2) {
+  const n = byKey[key]; if (!n) return;
+  const hold = { key, x: n.x, top: n.top };
+  if (n.f) open.delete(n.id); else await openUp([n.id], gens);
+  save(); render(hold); reveal(key);
+}
+document.getElementById('ct-more').onclick = async () => {
+  await openUp(placed.filter(n => n.p && !n.f && parentsOf(n.id).length).map(n => n.id), 1); save(); render(); fit();
+};
+async function reset() { open = new Set(); await openUp([ROOT], 3); save(); render(); fit(); }
+document.getElementById('ct-reset').onclick = reset;
+
+// ---- a person's menu
+const ord = k => k + (k % 10 === 1 && k % 100 !== 11 ? 'st' : k % 10 === 2 && k % 100 !== 12 ? 'nd' : k % 10 === 3 && k % 100 !== 13 ? 'rd' : 'th');
+function relation(n) {
+  if (!n.depth) return ROOT === '0' ? 'Home person' : 'Start of this tree';
+  const [par, gp] = n.p.sex === 'M' ? ['Father', 'grandfather'] : n.p.sex === 'F' ? ['Mother', 'grandmother'] : ['Parent', 'grandparent'];
+  const r = n.depth === 1 ? par : n.depth === 2 ? gp[0].toUpperCase() + gp.slice(1) : n.depth === 3 ? 'Great-' + gp : `${ord(n.depth - 2)} great-${gp}`;
+  return ROOT === '0' ? r : `${r} of ${people[ROOT].name}`;
+}
+function showMenu(n, el) {
+  const p = n.p, has = parentsOf(n.id).length;
+  menu.innerHTML = `<div class="ctm-top">${pic(p)}<div><div class="ctm-name">${esc(p.name)}</div><div class="muted small">${esc(relation(n))}</div>` +
+    `<div class="muted small">${esc(p.life)} · <code>${esc(n.id)}</code></div></div></div>` +
+    (p.birth ? `<div class="ctm-row"><b>Born</b> ${esc(p.birth)}</div>` : '') + (p.death ? `<div class="ctm-row"><b>Died</b> ${esc(p.death)}</div>` : '') +
+    (n.gap ? `<div class="ctm-row"><b>Research gap</b> between this person and the child below: ${esc(n.gap)}</div>` : '') +
+    (p.note ? `<div class="ctm-row muted">${esc(p.note)}</div>` : '') +
+    `<div class="ctm-row"><span class="badge ${esc(p.status)}">${esc(p.status)}</span>${p.dna ? ' <span class="badge dna">DNA</span>' : ''}</div>` +
+    `<div class="ctm-acts"><a href="${PROFILE(n.id)}"><i>&#9786;</i>View profile</a>` +
+    (n.depth ? `<a href="${TREE(n.id)}"><i>&#10022;</i>Tree from here</a>` : '') +
+    `<a href="${SEARCH}?q=${enc(p.name)}"><i>&#9906;</i>Search records</a>` +
+    (has ? (n.f ? `<button data-act="close"><i>&#8964;</i>Close parents</button>` : `<button data-act="open"><i>&#8963;</i>Open parents</button>`)
+         + `<button data-act="open4"><i>&#8679;</i>Open 4 generations</button>` : '') +
+    `<a href="${LINEAGE}?focus=${enc(n.id)}"><i>&#9776;</i>Lineage</a></div>`;
+  menu.dataset.key = n.key; menu.hidden = false;
+  const r = el.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+  let x = r.right + 10; if (x + mw > innerWidth - 8) x = r.left - mw - 10;
+  menu.style.left = Math.max(8, x) + 'px'; menu.style.top = Math.max(8, Math.min(r.top, innerHeight - mh - 8)) + 'px';
+}
+cards.addEventListener('click', e => {
+  if (moved) return;
+  const t = e.target.closest('.ct-tog');
+  if (t) { menu.hidden = true; toggle(t.dataset.key); return; }
+  const c = e.target.closest('.ct-card[data-key]');
+  if (c) { e.stopPropagation(); showMenu(byKey[c.dataset.key], c); }
+});
+cards.addEventListener('dblclick', e => { const c = e.target.closest('.ct-card[data-key]'); if (c) location = PROFILE(byKey[c.dataset.key].id); });
+menu.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const n = byKey[menu.dataset.key]; menu.hidden = true; if (!n) return;
+  const hold = { key: n.key, x: n.x, top: n.top };
+  if (b.dataset.act === 'close') open.delete(n.id); else await openUp([n.id], b.dataset.act === 'open4' ? 4 : 2);
+  save(); render(hold); reveal(n.key);
+});
+document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#ct-menu, .ct-card')) menu.hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.hidden = true; });
+
+load([ROOT], 5).then(async () => {
+  if (!localStorage.getItem(KEY)) await openUp([ROOT], 3);
+  render(); fit();
+});
 })();
 </script>
 {% endblock %}

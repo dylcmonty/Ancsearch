@@ -498,28 +498,6 @@ def lineage(g: Graph, root: str = "0", use: dict[str, str] | None = None, gens: 
     return {"root": node_info(g, root), "gens": gens, "ancestors": ancestors, "lines": lines, "choices": choices}
 
 
-# ------------------------------------------------------------------ vertical pedigree
-def ancestor_tree(g: Graph, focus: str, depth: int = 60) -> dict:
-    """Nested ancestors of ``focus`` for the vertical pedigree; a ``descends_from`` anchor stands in
-    for a missing father and is marked ``gap``."""
-    def build(a: str, seen: frozenset, left: int, gap: str = "") -> dict:
-        node = {"a": a, "gap": gap, "father": None, "mother": None}
-        if left <= 0:
-            return node
-        f, m = parents_of(g, a)
-        fgap = ""
-        if not f:
-            anc = _anchor(g, a)
-            if anc:
-                f, fgap = anc[0], str(anc[1].get("gap") or "research gap")
-        if f and f in g.nodes and f not in seen:
-            node["father"] = build(f, seen | {f}, left - 1, fgap)
-        if m and m in g.nodes and m not in seen:
-            node["mother"] = build(m, seen | {m}, left - 1)
-        return node
-    return build(focus, frozenset({focus}), depth)
-
-
 # ------------------------------------------------------------------ local vertical tree
 def local_tree(g: Graph, focus: str, up: int = 3) -> dict:
     """Focus in the centre, ``up`` generations of ancestors above, children and grandchildren

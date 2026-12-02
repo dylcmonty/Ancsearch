@@ -56,17 +56,23 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
 
     @app.route("/tree/<address>")
     def pedigree(address):
-        """The Tree tab: ancestor lines drawn as a tree rooted at ``address``; any branch can be opened a chunk
-        of generations at a time or closed.  ``?view=cards`` gives the older card pedigree (one card per ancestor,
-        folding)."""
+        """The Tree tab: one pedigree of person cards rooted at ``address``, ancestors above.  Each person's
+        parents open and close with a chevron, and branches load a few generations at a time from
+        ``/api/ancestors``.  ``?view=lines`` gives the coloured-lines drawing."""
         g = graph()
         if address == "0" and "0" not in g.nodes:
             return render_template("empty.html")
         a = _focus(address, g)
-        if request.args.get("view") == "cards":
-            return render_template("pedigree.html", focus=a, tree=views.ancestor_tree(g, a), nodes=g.nodes, view="tree",
-                                   open=max(1, min(8, request.args.get("gens", 3, type=int))))
-        return render_template("tree.html", focus=a, root=a, view="tree", ranks=familytree.RANK_LABEL)
+        if request.args.get("view") == "lines":
+            return render_template("lines.html", focus=a, root=a, view="tree", ranks=familytree.RANK_LABEL)
+        return render_template("tree.html", focus=a, root=a, view="tree")
+
+    @app.route("/api/ancestors")
+    def api_ancestors():
+        """People for the card tree: ``ids`` (comma separated) and their ancestors ``gens`` generations up."""
+        g = graph()
+        ids = [store.resolve(x.strip()) for x in (request.args.get("ids") or "0").split(",") if x.strip()][:300]
+        return jsonify(familytree.card_people(g, ids, _use(), gens=max(1, min(8, request.args.get("gens", 4, type=int)))))
 
     @app.route("/api/tree")
     def api_tree():
