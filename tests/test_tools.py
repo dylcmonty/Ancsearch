@@ -62,7 +62,8 @@ def test_web_smoke(imported):
     assert r.status_code == 302 and store.exists("0-MMM")
     assert c.get("/search?q=Ruth").status_code == 200
     home = c.get("/").get_data(as_text=True)
-    assert 'id="tree"' in home and ">Tree</a>" in home and "Pedigree" not in home   # the Tree view is the home page
+    assert 'id="pages"' in home and ">Tree</a>" in home and "Pedigree" not in home   # the paged Tree view is home
+    assert 'id="tree"' in c.get("/tree/0?view=lines").get_data(as_text=True)          # the lines drawing stays
     t = c.get("/api/tree").get_json()
     assert t["nodes"][0]["id"] == "0" and {n["id"] for n in t["nodes"]} >= {"0-M", "0-F", "0-MM", "0-MF"}
     ped = c.get("/tree/0-M?view=cards&gens=5").get_data(as_text=True)
@@ -565,3 +566,30 @@ people:
     m = views.line_places(g, {}, "0")
     mt = next(l for l in m["lines"] if l["key"] == "FFFF")
     assert mt["child"] == "FFF" and mt["people"][0]["id"] == "0-FFFF" and mt["start"]["id"] == "0-F"
+
+
+def test_tree_pages(imported):
+    """The paged Tree view: a couple and their descendants per page; one way down, up to four ways up."""
+    from ancsearch.web.app import create_app
+    store, _ = imported
+    c = create_app(store).test_client()
+    first = c.get("/api/page").get_json()
+    assert first["path"] == "MM" and first["d"] == 2                     # the deepest couple (up to 3) above the root
+    by = {n["addr"]: n for n in first["nodes"]}
+    assert set(by) >= {"0-MM", "0-MF", "0-M", "0-M1", "0-F", "0-MS1", "0", "0-MK0-1", "0-MK1-1", "0-M1-1"}
+    assert by["0-MM"]["star"] and by["0-M"]["star"] and by["0"]["star"] and by["0"]["focus"]
+    assert not by["0-MF"]["star"] and not by["0-M1"]["star"]
+    assert not by["0-MS1"]["blood"] and by["0-MK1-1"]["blood"] and by["0-F"]["blood"]   # second wife shaded
+    assert not by["0-M1S1"]["blood"]                                    # an uncle's wife is not a blood relative
+    assert any(e["dash"] for e in first["edges"])                        # the second wife: dashed
+    assert first["down"] == {"path": "", "d": 0}
+    assert first["ups"]["0-MM"]["options"] == []                         # nobody above the grandparents yet
+    assert [s["suffix"] for s in first["fan"] if s["addr"]] == ["M", "F", "MM", "MF"]
+    assert [x[:2] for x in first["slots"]["list"]] == [[0, "MM"], [1, "MF"]] and first["slots"]["total"] == 4
+    near = c.get("/api/page?path=M&d=1").get_json()
+    assert near["title"].startswith("Thomas Lee Example") and near["down"] == {"path": "", "d": 0}
+    assert {n["addr"] for n in near["nodes"]} == {"0-M", "0-F", "0-MS1", "0", "0-MK0-1", "0-MK1-1"}
+    assert near["ups"]["0-M"]["options"] == [{"path": "MM", "d": 1}]     # only his parents are known above him
+    root = c.get("/api/page?path=").get_json()
+    assert root["top"] == ["0"] and root["down"] is None and root["ups"]["0"]["options"][0]["d"] == 2
+    assert c.get("/api/page?path=FFF").status_code == 404

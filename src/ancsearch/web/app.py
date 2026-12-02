@@ -12,7 +12,7 @@ from ..profiles import ProfileError, Store, blank, coords_error, dump
 from ..sources import Catalog
 from ..research import Ledger
 from ..tree import build, generation_layout
-from . import familytree, views
+from . import familytree, pages, views
 
 
 # Satellite imagery for the burial editor.  Tiles are fetched by the browser only after the user opts in on that page;
@@ -27,8 +27,22 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
     app.config["tiles"] = "" if (tiles or "").lower() in ("", "off", "none") else tiles
     app.jinja_env.globals["initials"] = views.initials   # visible inside imported macros
 
+    cache: dict = {}
+
     def graph():
-        return build(store)
+        """The family graph, rebuilt only when a profile or alias file changes."""
+        sig = store.signature()
+        if cache.get("sig") != sig:
+            cache.clear()
+            cache.update(sig=sig, g=build(store), ctx={})
+        return cache["g"]
+
+    def page_context(root: str):
+        g = graph()
+        ctxs = cache["ctx"]
+        if root not in ctxs:
+            ctxs[root] = pages.Context(g, root)
+        return ctxs[root]
 
     @app.context_processor
     def _ctx():
@@ -49,16 +63,35 @@ def create_app(store: Store, tiles: str | None = DEFAULT_TILES) -> Flask:
 
     @app.route("/tree/<address>")
     def pedigree(address):
-        """The Tree tab: ancestor lines drawn as a tree rooted at ``address``.  ``?view=cards`` gives the older
-        card pedigree (one card per ancestor, folding)."""
+        """The Tree tab: the paged family view rooted at ``address`` (``?path=`` and ``?d=`` pick the page).
+        ``?view=lines`` gives the ancestor lines drawn as one tree; ``?view=cards`` the older card pedigree."""
         g = graph()
         if address == "0" and "0" not in g.nodes:
             return render_template("empty.html")
         a = _focus(address, g)
-        if request.args.get("view") == "cards":
+        mode = request.args.get("view")
+        if mode == "cards":
             return render_template("pedigree.html", focus=a, tree=views.ancestor_tree(g, a), nodes=g.nodes, view="tree",
                                    open=max(1, min(8, request.args.get("gens", 3, type=int))))
-        return render_template("tree.html", focus=a, root=a, view="tree", ranks=familytree.RANK_LABEL)
+        if mode == "lines":
+            return render_template("tree.html", focus=a, root=a, view="tree", ranks=familytree.RANK_LABEL)
+        return render_template("pages.html", focus=a, root=a, view="tree")
+
+    @app.route("/api/page")
+    def api_page():
+        """One page of the paged family view (see ``web/pages.py``); without ``path`` the first page."""
+        g = graph()
+        root = store.resolve(request.args.get("root", "0"))
+        if root not in g.nodes:
+            abort(404)
+        ctx = page_context(root)
+        path = request.args.get("path")
+        if path is None:
+            path = pages.default_path(ctx)
+        try:
+            return jsonify(pages.page(ctx, path, request.args.get("d", type=int)))
+        except KeyError:
+            return jsonify({"error": f"no ancestor at {path!r}"}), 404
 
     @app.route("/api/tree")
     def api_tree():

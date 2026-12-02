@@ -10,6 +10,8 @@ filenames (see paths.py).  See docs/profile-spec.md for every section.
 """
 from __future__ import annotations
 
+import os
+
 import datetime as _dt
 import re
 import secrets
@@ -28,6 +30,14 @@ SECTIONS = [
     "sources", "research", "metadata",
 ]
 VITAL_KEYS = ["birth", "baptism", "death", "burial"]
+
+_SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)   # the C loader is several times faster when built
+
+
+def _load_yaml(text: str):
+    return yaml.load(text, Loader=_SafeLoader)
+
+
 EVENT_TYPES = [
     "residence", "occupation", "education", "military", "immigration",
     "naturalization", "property", "probate", "marriage", "divorce", "census",
@@ -250,7 +260,7 @@ class Store:
     def aliases(self) -> dict[str, str]:
         out: dict[str, str] = {}
         for p in self.dir.glob("*.alias.yaml"):
-            d = yaml.safe_load(p.read_text()) or {}
+            d = _load_yaml(p.read_text()) or {}
             if d.get("same_as"):
                 out[p.name[: -len(".alias.yaml")]] = str(d["same_as"])
         return out
@@ -277,17 +287,31 @@ class Store:
         p = self.path_for(a)
         if not p.exists():
             raise ProfileError(f"no profile {a}")
-        data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        data = _load_yaml(p.read_text(encoding="utf-8")) or {}
         return Profile(Address.parse(a), p, data)
 
     def all(self) -> list[Profile]:
+        """Every profile.  The files are read directly: ``addresses()`` lists canonical files only, so the alias
+        lookup in ``load`` (which rereads every alias file) is not needed per profile."""
         out = []
         for a in self.addresses():
+            p = self.path_for(a)
             try:
-                out.append(self.load(a))
+                out.append(Profile(a, p, _load_yaml(p.read_text(encoding="utf-8")) or {}))
             except Exception:  # pragma: no cover - surfaced by validate
                 continue
         return out
+
+    def signature(self) -> tuple[int, int]:
+        """(number of files, newest modification time) of the profile folder: changes whenever a profile or
+        alias file is added, removed, renamed or edited, so callers can cache what they derive from it."""
+        n, newest = 0, 0
+        with os.scandir(self.dir) as it:
+            for e in it:
+                if e.name.endswith(".yaml"):
+                    n += 1
+                    newest = max(newest, e.stat().st_mtime_ns)
+        return n, newest
 
     def save(self, addr: str | Address, data: dict, *, backup: bool = True) -> Path:
         a = Address.parse(str(addr))
